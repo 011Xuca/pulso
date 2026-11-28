@@ -347,9 +347,9 @@ namespace Xuca
             ResVeloc r = veloRes;
             if (r == null) return T("Mide la velocidad máxima de tu conexión y desde dónde sale (consume datos de tu internet: pueden ser cientos de MB; no usa tu RAM ni tu disco). Solo lo ves vos: el resultado no se guarda.",
                 "Measures the top speed of your connection and where it comes from (it uses your internet data: it can be hundreds of MB; it does not use your RAM or disk). Only you see it: the result is not saved.");
-            if (r.Fallo) return T("No se pudo hacer la prueba: no hay conexión o algo la bloquea (firewall, VPN o proxy).", "The test could not run: there is no connection or something is blocking it (firewall, VPN or proxy).");
-            string a = T("Última prueba (", "Last test (") + r.Cuando.ToString("HH:mm") + "):   ↓ " + T("bajada: pico ", "download: peak ") + Dec(r.BajaPico) + " Mbps (" + T("promedio ", "average ") + Dec(r.BajaProm) + ")"
-                + "   ↑ " + T("subida: pico ", "upload: peak ") + Dec(r.SubePico) + " Mbps (" + T("promedio ", "average ") + Dec(r.SubeProm) + ")";
+            if (r.Fallo) return (r.BajaLimitada || r.SubeLimitada) ? T("El servidor de pruebas limitó la prueba (hubo muchas seguidas). Probá en unos minutos.", "The test server limited the test (too many in a row). Try again in a few minutes.") : T("No se pudo hacer la prueba: no hay conexión o algo la bloquea (firewall, VPN o proxy).", "The test could not run: there is no connection or something is blocking it (firewall, VPN or proxy).");
+            string a = T("Última prueba (", "Last test (") + r.Cuando.ToString("HH:mm") + "):   ↓ " + T("bajada: ", "download: ") + (r.BajaLimitada ? T("sin medir (límite del servidor)", "not measured (server limit)") : T("pico ", "peak ") + Dec(r.BajaPico) + " Mbps (" + T("promedio ", "average ") + Dec(r.BajaProm) + ")")
+                + "   ↑ " + T("subida: ", "upload: ") + (r.SubeLimitada ? T("sin medir (límite del servidor)", "not measured (server limit)") : T("pico ", "peak ") + Dec(r.SubePico) + " Mbps (" + T("promedio ", "average ") + Dec(r.SubeProm) + ")");
             List<string> lugar = new List<string>();
             foreach (string s in new string[] { r.Ciudad, r.Region, r.Pais }) if (!string.IsNullOrEmpty(s) && !lugar.Contains(s)) lugar.Add(s);
             string b = lugar.Count > 0 ? string.Join(", ", lugar.ToArray()) : T("no se pudo saber", "could not be found");
