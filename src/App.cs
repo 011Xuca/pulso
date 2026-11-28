@@ -128,6 +128,37 @@ namespace Xuca
             }
         }
 
+        // Anota t en la lista (por clave) y devuelve cuantas veces paso en los ultimos "minutos" (para "x N en la ultima hora")
+        internal static int Recientes(Dictionary<string, List<DateTime>> veces, string clave, DateTime t, double minutos)
+        {
+            List<DateTime> l;
+            if (!veces.TryGetValue(clave, out l)) { l = new List<DateTime>(); veces[clave] = l; }
+            l.Add(t);
+            l.RemoveAll(delegate (DateTime x) { return (t - x).TotalMinutes > minutos; });
+            return l.Count;
+        }
+
+        // El ultimo aviso entero (el reporte de la ultima sesion, el ultimo error...), o null
+        internal string UltimoBloque() { lock (Cerrojo) return Bloques.Count > 0 ? Bloques[Bloques.Count - 1].Value : null; }
+
+        // Copia un reporte para pegarlo en un foro o un chat: sin la carpeta del usuario (las rutas de "Guardado en"), su
+        // nombre ni el de la PC. Solo en la copia: el registro y el historial quedan como estan.
+        internal static string SinDatosPersonales(string s)
+        {
+            string perfil = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            if (perfil.Length > 3) s = System.Text.RegularExpressions.Regex.Replace(s, System.Text.RegularExpressions.Regex.Escape(perfil), "%USERPROFILE%", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            foreach (string n in new string[] { Environment.UserName, Environment.MachineName })
+                if (n != null && n.Length >= 3)   // como palabra entera: "Ana" no tiene que romper "Banana"
+                    s = System.Text.RegularExpressions.Regex.Replace(s, @"(?<![\p{L}\d])" + System.Text.RegularExpressions.Regex.Escape(n) + @"(?![\p{L}\d])", "***", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            return s;
+        }
+
+        internal static bool Copiar(string s)
+        {
+            if (string.IsNullOrEmpty(s)) return false;
+            try { Clipboard.SetText(SinDatosPersonales(s).Replace("\r\n", "\n").Replace("\n", "\r\n")); return true; } catch { return false; }
+        }
+
         // Aviso que se ve en la ventana pero no se guarda
         protected void Avisar(string texto) { App.Aviso(this, texto); }
 
@@ -154,7 +185,8 @@ namespace Xuca
                     sb.Append(Bloques[i].Value);
                 }
             }
-            if (sb.Length > 0) return sb.ToString();
+            // La leyenda va despues de un texto largo: Colorear solo pinta marcas del principio del renglon
+            if (sb.Length > 0) return T("Semáforo de los avisos (el color acompaña a la marca):   ", "Alert traffic light (the color goes with the mark):   ") + Semaforo.Leyenda() + "\r\n\r\n" + sb.ToString();
             return Activo ? T(VacioEs, VacioEn) : T(ApagadoEs, ApagadoEn);
         }
 
@@ -249,7 +281,7 @@ namespace Xuca
     {
         public const string Nombre = "Pulso";
         // Al sacar una version nueva: cambiar esto y subir Pulso.exe a un Release de GitHub con el tag "v" + Version
-        public const string Version = "1.0.4";
+        public const string Version = "1.0.5";
 
         string Dir, Datos, CfgF, Exe;
         readonly List<Modulo> modulos = new List<Modulo>();
@@ -260,7 +292,6 @@ namespace Xuca
         Control Ui;
         NotifyIcon ni;
         ToolStripMenuItem miAbrir, miSalir;
-        readonly Dictionary<Modulo, ToolStripMenuItem> miMod = new Dictionary<Modulo, ToolStripMenuItem>();
         Icon icono, iconoChico;
         Mutex mutex;
         EventWaitHandle evMostrar;
@@ -269,13 +300,13 @@ namespace Xuca
 
         // Ventana (null cuando esta cerrada)
         Form fv;
-        TextBox tb;
+        RichTextBox tb;   // RichTextBox (no TextBox) para pintar cada aviso con el color de su nivel (Semaforo)
         Label estado;
         Panel panelExtra;
         CheckBox chkActivo;
         readonly List<Button> botones = new List<Button>();
         readonly Dictionary<Modulo, Button> pestanas = new Dictionary<Modulo, Button>();
-        Button bReg, bLimp, bAj, bKofi, bOver, bNov;
+        Button bReg, bLimp, bCopiar, bAj, bKofi, bOver, bNov;
         ContextMenuStrip menuAj;
         FlowLayoutPanel arriba, fila2;
         Panel medio, caja;
@@ -337,6 +368,7 @@ namespace Xuca
             else Modulo.Idioma = Thread.CurrentThread.CurrentUICulture.TwoLetterISOLanguageName == "es" ? "es" : "en";
             if (aj.TryGetValue("tema", out v) && (v == "sistema" || v == "claro" || v == "oscuro")) tema = v;
             float z;
+            Avisos.Cargar(aj);   // antes de prender los modulos: el primer aviso ya respeta lo elegido
             if (aj.TryGetValue("zoom", out v) && float.TryParse(v, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out z)) zoom = Math.Max(7f, Math.Min(24f, z));
 
             Ui = new Control();
@@ -392,14 +424,6 @@ namespace Xuca
             miAbrir = new ToolStripMenuItem("", null, delegate { MostrarVentana(); });
             menu.Items.Add(miAbrir);
             menu.Items.Add(new ToolStripSeparator());
-            foreach (Modulo m in modulos)
-            {
-                Modulo mm = m;
-                ToolStripMenuItem it = new ToolStripMenuItem("", null, delegate { Prender(mm, !mm.Activo); });
-                miMod[m] = it;
-                menu.Items.Add(it);
-            }
-            menu.Items.Add(new ToolStripSeparator());
             miAct = new ToolStripMenuItem("", null, delegate { Actualizar(); });
             miAct.Visible = false;
             menu.Items.Add(miAct);
@@ -429,14 +453,18 @@ namespace Xuca
                 if (!aj.TryGetValue(m.Clave, out on) && m is PcPestana) aj.TryGetValue("pc", out on);
                 if (on != "0") m.Prender(true);
             }
+            // La pestaña guardada puede estar apagada (y las apagadas no se muestran): se abre la primera prendida
+            if (!actual.Activo) actual = PrimeraActiva() ?? actual;
             // El reporte de cada grabacion de sesion queda en la pestaña Sesión y avisa con un globito en la bandeja
             Bench.Listo = delegate (string largo, string corto)
             {
-                foreach (Modulo m in modulos) if (m is MonitorSesion) { m.AgregarAviso(largo, 1); break; }
+                foreach (Modulo m in modulos) if (m is MonitorSesion) { m.AgregarAviso(largo, corto != null ? 1 : 0); break; }   // sin corto = sesion demasiado corta: no suma
                 if (corto != null) EnUi(delegate { try { if (ni != null && ni.Visible) ni.ShowBalloonTip(10000, Nombre + T(" · Sesión", " · Session"), corto, ToolTipIcon.Info); } catch { } });
             };
             // El overlay de rendimiento (y la grabacion de sesion) usa eventos de presentacion de Windows 10 u 11
             if (Win10) { try { OvMgr.Iniciar(Datos); } catch (Exception ex) { GuardarCrash(ex); } }
+            sesionAuto = aj.TryGetValue("sesion_auto", out v) && v == "1";
+            ActualizarAutoSesion();
             ActualizarTextos();
             if (!oculto) MostrarVentana(); else Recortar();
             EmpezarBusquedaAct(); // al final: borra la version anterior solo si esta arranco entera
@@ -447,14 +475,29 @@ namespace Xuca
         {
             m.Prender(si);
             GuardarAjuste(m.Clave, si ? "1" : "0");
-            ActualizarTextos();
+            // Su boton desaparece: si era la pestaña que se estaba viendo, se pasa a la primera prendida (si queda alguna)
+            Modulo otra = !si && m == actual ? PrimeraActiva() : null;
+            if (otra != null) Elegir(otra); else ActualizarTextos();
+            ActualizarAutoSesion();
             Recortar();
         }
+
+        // Grabacion automatica de sesiones (Ajustes): solo con la pestaña Sesión prendida
+        bool sesionAuto;
+        void ActualizarAutoSesion()
+        {
+            bool on = false;
+            foreach (Modulo m in modulos) if (m is MonitorSesion && m.Activo) on = sesionAuto;
+            if (Win10) { try { OvMgr.PonerAuto(on); } catch { } }
+        }
+
+        Modulo PrimeraActiva() { foreach (Modulo m in modulos) if (m.Activo) return m; return null; }
 
         void Salir()
         {
             if (salir) return;
             salir = true;
+            try { OvMgr.Descartar(); } catch { }   // una grabacion a medias no se resume al salir: no queda un reporte cortado
             foreach (Modulo m in modulos) if (m.Activo) { try { m.Prender(false); } catch { } }
             try { OvMgr.Detener(); } catch { }
             ni.Visible = false;
@@ -485,7 +528,7 @@ namespace Xuca
 
         public void Aviso(Modulo m, string texto)
         {
-            EnUi(delegate { if (tb != null && m == actual) tb.Text = texto + "\r\n\r\n" + tb.Text; });
+            EnUi(delegate { if (tb != null && m == actual) { tb.Text = texto + "\r\n\r\n" + tb.Text; Colorear(); } });
         }
 
         // ---------- Ajustes ----------
@@ -497,9 +540,13 @@ namespace Xuca
             return LeerAjustes().TryGetValue(k, out v) ? v : null;
         }
 
-        Dictionary<string, string> LeerAjustes()
+        Dictionary<string, string> LeerAjustes() { bool ok; return LeerAjustes(out ok); }
+
+        // ok = false si el archivo existe y no se pudo leer (no es lo mismo que "no hay ajustes")
+        Dictionary<string, string> LeerAjustes(out bool ok)
         {
             Dictionary<string, string> c = new Dictionary<string, string>();
+            ok = true;
             lock (cerrojoAj)
             {
                 try
@@ -510,7 +557,9 @@ namespace Xuca
                         if (i > 0) c[l.Substring(0, i).Trim()] = l.Substring(i + 1).Trim();
                     }
                 }
-                catch { }
+                catch (FileNotFoundException) { }
+                catch (DirectoryNotFoundException) { }
+                catch { ok = false; }
             }
             return c;
         }
@@ -518,22 +567,75 @@ namespace Xuca
         // Se puede llamar desde cualquier hilo
         public void GuardarAjuste(string k, string v)
         {
+            Dictionary<string, string> d = new Dictionary<string, string>();
+            d[k] = v;
+            GuardarAjustes(d);
+        }
+
+        // Varios de una vez (los Avisos son ~30): una sola escritura del archivo
+        public void GuardarAjustes(Dictionary<string, string> nuevos)
+        {
             lock (cerrojoAj)
             {
-                Dictionary<string, string> c = LeerAjustes();
-                c[k] = v;
+                bool ok;
+                Dictionary<string, string> c = LeerAjustes(out ok);
+                // Si el archivo existe pero no se pudo leer (lo tiene tomado OneDrive o un antivirus), no se escribe: se perderian
+                // todas las otras claves
+                if (!ok) return;
+                foreach (KeyValuePair<string, string> p in nuevos) c[p.Key] = p.Value;
                 List<string> l = new List<string>();
                 foreach (KeyValuePair<string, string> p in c) l.Add(p.Key + "=" + p.Value);
-                try { File.WriteAllLines(CfgF, l.ToArray()); } catch { }
+                // Atomico: se escribe al lado y se reemplaza; si se corta a mitad, queda el archivo viejo entero
+                string tmp = CfgF + ".tmp";
+                try
+                {
+                    File.WriteAllLines(tmp, l.ToArray());
+                    if (!File.Exists(CfgF)) File.Move(tmp, CfgF);
+                    else
+                    {
+                        try { File.Replace(tmp, CfgF, null); }
+                        catch (IOException) { File.Copy(tmp, CfgF, true); File.Delete(tmp); }   // algunas carpetas (OneDrive, red) no dejan Replace
+                    }
+                }
+                catch { try { File.Delete(tmp); } catch { } }
             }
         }
 
         void LlenarTexto()
         {
             if (tb == null) return;
-            tb.Text = actual.Texto();
-            tb.SelectionStart = 0;
-            tb.SelectionLength = 0;
+            tb.Text = PrimeraActiva() == null ? SinPestanas() : actual.Texto();
+            MonitorSesion ses = actual as MonitorSesion;
+            if (ses != null) ses.MarcarVisto();   // lo que se ve deja de contar como nuevo
+            Colorear();
+        }
+
+        string SinPestanas() { return T("No hay pestañas activas: prendé alguna en Ajustes → Pestañas.", "No tabs are on: turn one on in Settings → Tabs."); }
+
+        [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr h, int msg, IntPtr w, IntPtr l);
+
+        // Cada renglon que tiene una marca del Semaforo al principio (despues de la fecha o del "  - ") se pinta, desde la
+        // marca, con el color de su nivel. Se repite al cambiar de tema: ForeColor de un RichTextBox repinta todo el texto.
+        void Colorear()
+        {
+            if (tb == null) return;
+            string s = tb.Text;   // con \n: los mismos indices que usa Select
+            SendMessage(tb.Handle, 0x000B, IntPtr.Zero, IntPtr.Zero);   // WM_SETREDRAW apagado: no parpadea mientras pinta
+            try
+            {
+                // Al cambiar Text, el RichTextBox puede dejar todo con el color del primer caracter viejo: se limpia primero
+                tb.SelectAll(); tb.SelectionColor = tb.ForeColor;
+                for (int i = 0; i < s.Length; )
+                {
+                    int fin = s.IndexOf('\n', i); if (fin < 0) fin = s.Length;
+                    int m = s.IndexOfAny(Semaforo.Marcas, i, Math.Min(fin - i, 24));
+                    if (m >= 0) { tb.Select(m, fin - m); tb.SelectionColor = Semaforo.Color(Semaforo.De(s[m]), oscuroAhora); }
+                    i = fin + 1;
+                }
+            }
+            finally { SendMessage(tb.Handle, 0x000B, (IntPtr)1, IntPtr.Zero); tb.Invalidate(); }
+            tb.Select(0, 0);
+            tb.ScrollToCaret();
         }
 
         // ---------- Accesos directos ----------
@@ -678,6 +780,15 @@ namespace Xuca
         void ArmarMenuAjustes()
         {
             menuAj.Items.Clear();
+            ToolStripMenuItem pes = new ToolStripMenuItem(T("Pestañas", "Tabs"));
+            foreach (Modulo m in modulos)
+            {
+                Modulo mm = m;
+                pes.DropDownItems.Add(Opc(m.Nombre, m.Activo, delegate { Prender(mm, !mm.Activo); }));
+            }
+            menuAj.Items.Add(pes);
+            menuAj.Items.Add(Opc(T("Avisos…", "Alerts…"), false, delegate { Avisos.Mostrar(this, fv, oscuroAhora, icono); }));
+            if (Win10) menuAj.Items.Add(Opc(T("Grabar sesiones solas al jugar", "Record sessions automatically while gaming"), sesionAuto, delegate { sesionAuto = !sesionAuto; GuardarAjuste("sesion_auto", sesionAuto ? "1" : "0"); ActualizarAutoSesion(); ActualizarTextos(); }));
             ToolStripMenuItem idi = new ToolStripMenuItem(T("Idioma", "Language"));
             idi.DropDownItems.Add(Opc("Español", Modulo.Idioma == "es", delegate { Modulo.Idioma = "es"; GuardarAjuste("idioma", "es"); ActualizarTextos(); }));
             idi.DropDownItems.Add(Opc("English", Modulo.Idioma == "en", delegate { Modulo.Idioma = "en"; GuardarAjuste("idioma", "en"); ActualizarTextos(); }));
@@ -740,7 +851,8 @@ namespace Xuca
                 panelExtra.BackColor = fondo;
                 foreach (Control c in panelExtra.Controls) c.Invalidate();
             }
-            caja.BackColor = tarj; tb.BackColor = tarj; tb.ForeColor = texto;
+            caja.BackColor = tarj; tb.BackColor = tarj;
+            if (tb.ForeColor != texto) { tb.ForeColor = texto; Colorear(); }
             estado.BackColor = fondo; estado.ForeColor = gris;
             chkActivo.ForeColor = texto;
             foreach (Button b in botones)
@@ -772,7 +884,6 @@ namespace Xuca
             TextoActualizar();
             miAbrir.Text = T("Abrir", "Open");
             miSalir.Text = T("Salir", "Exit");
-            foreach (Modulo m in modulos) { miMod[m].Text = m.Nombre; miMod[m].Checked = m.Activo; }
             if (fv != null)
             {
                 fv.Text = Nombre + " v" + Version;
@@ -784,6 +895,7 @@ namespace Xuca
                 chkActivo.Checked = actual.Activo;
                 bReg.Text = T("Abrir registro", "Open log");
                 bLimp.Text = T("Limpiar", "Clear");
+                bCopiar.Text = T("Copiar el último", "Copy the latest");
                 ActualizarPanelExtra();
                 LlenarTexto();
             }
@@ -819,27 +931,32 @@ namespace Xuca
         {
             if (fv != null)
             {
+                // Las pestañas apagadas no se muestran (se prenden en Ajustes > Pestañas) y vuelven a su lugar al prenderlas
+                Button ultima = null;
                 foreach (KeyValuePair<Modulo, Button> p in pestanas)
                 {
                     Modulo m = p.Key;
-                    p.Value.Text = T(m.PestEs, m.PestEn) + "  " + (m.Activo ? "(" + m.Contador() + ")" : T("(apagado)", "(off)"));
+                    p.Value.Text = T(m.PestEs, m.PestEn) + "  (" + m.Contador() + ")";
+                    p.Value.Visible = m.Activo;
+                    if (m.Activo) ultima = p.Value;
                 }
+                // Lo de la pestaña elegida empieza en su propia linea: el salto va en la ultima pestaña visible (una oculta no cuenta)
+                foreach (Button b in pestanas.Values) if (fila2.GetFlowBreak(b) != (b == ultima)) fila2.SetFlowBreak(b, b == ultima);
+                bCopiar.Visible = !(actual is MonitorSesion);
+                bCopiar.Enabled = actual.UltimoBloque() != null;
                 string cont = T(actual.ContEs, actual.ContEn);
-                if (!actual.Activo)
+                if (ultima == null) estado.Text = SinPestanas();
+                else if (!actual.Activo)
                     estado.Text = T("Apagado: no está vigilando. Prendelo con la casilla \"Activado\".", "Off: not watching. Turn it on with the \"Enabled\" box.") + "   ·   " + cont + ": " + actual.Contador();
                 else
                     estado.Text = Modulo.Idioma == "en"
                         ? "Watching since " + actual.Desde.ToString("HH:mm") + " on " + actual.Desde.ToString("MM/dd") + "   ·   " + cont + ": " + actual.Contador() + "   ·   Minimizing or closing keeps it in the tray (next to the clock)."
                         : "Vigilando desde las " + actual.Desde.ToString("HH:mm") + " del " + actual.Desde.ToString("dd/MM") + "   ·   " + cont + ": " + actual.Contador() + "   ·   Minimizar o cerrar la deja en la bandeja (al lado del reloj).";
             }
-            // Texto de la bandeja: "Pulso - Red 2 · USB 5"
-            StringBuilder tip = new StringBuilder(Nombre + " -");
-            foreach (Modulo m in modulos)
-            {
-                tip.Append(" " + T(m.TipEs, m.TipEn) + " " + (m.Activo ? m.Contador().ToString() : "off"));
-                if (m != modulos[modulos.Count - 1]) tip.Append(" ·");
-            }
-            string t = tip.ToString();
+            // Texto de la bandeja: "Pulso - Red 2 · USB 5" (solo las pestañas prendidas, igual que en la ventana)
+            List<string> partes = new List<string>();
+            foreach (Modulo m in modulos) if (m.Activo) partes.Add(T(m.TipEs, m.TipEn) + " " + m.Contador());
+            string t = Nombre + (partes.Count > 0 ? " - " + string.Join(" · ", partes.ToArray()) : "");
             ni.Text = t.Length > 63 ? t.Substring(0, 63) : t;
         }
 
@@ -930,8 +1047,6 @@ namespace Xuca
                 p.Margin = new Padding(0, 0, (int)(6 * k), (int)(4 * k));
                 pestanas[m] = p;
             }
-            // Lo de la pestaña elegida empieza siempre en su propia linea, debajo de las pestañas
-            fila2.SetFlowBreak(pestanas[modulos[modulos.Count - 1]], true);
             chkActivo = new CheckBox();
             chkActivo.AutoSize = true;
             chkActivo.Margin = new Padding(0, 5, 14, 0);
@@ -940,11 +1055,15 @@ namespace Xuca
             fila2.Controls.Add(chkActivo);
             bReg = Boton(fila2, delegate { if (File.Exists(actual.LogF)) Process.Start("notepad.exe", "\"" + actual.LogF + "\""); });
             bLimp = Boton(fila2, delegate { actual.Limpiar(); LlenarTexto(); ActualizarEstado(); });
+            // El ultimo aviso de la pestaña (el diagnostico de un error, un corte...) para pegarlo en un foro, sin datos personales.
+            // La pestaña Sesión tiene su propio "Copiar reporte" al lado de "Grabar sesión".
+            bCopiar = Boton(fila2, delegate { Modulo.Copiar(actual.UltimoBloque()); });
 
-            tb = new TextBox();
+            tb = new RichTextBox();
             tb.Multiline = true;
             tb.ReadOnly = true;
-            tb.ScrollBars = ScrollBars.Vertical;
+            tb.DetectUrls = false;
+            tb.ScrollBars = RichTextBoxScrollBars.Vertical;
             tb.Dock = DockStyle.Fill;
             tb.BorderStyle = BorderStyle.None;
             tb.Font = new Font("Consolas", zoom);

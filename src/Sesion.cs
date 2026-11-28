@@ -26,12 +26,27 @@ namespace Xuca
             NombreEs = "Grabación de sesión"; NombreEn = "Session recording";
             RegistroArch = "registro_sesion.txt"; HistArch = "historial_sesion.txt";
             ContEs = "Sesiones"; ContEn = "Sessions";
-            VacioEs = "Todavía no grabaste ninguna sesión. Elegí la duración, tocá \"Grabar sesión\" y usá la PC o jugá como siempre: Pulso mide lo que tengas al frente. Al terminar aparece acá el reporte: FPS promedio, 1 % y 0.1 % low, frametimes, temperaturas y uso, VRAM, RAM, paginación, qué componente limita el rendimiento y qué conviene hacer.";
-            VacioEn = "You have not recorded a session yet. Pick the length, press \"Record session\" and use the PC or play as usual: Pulso measures whatever is in front. When it ends, the report shows up here: average FPS, 1% and 0.1% low, frametimes, temperatures and load, VRAM, RAM, paging, which part limits performance and what to do about it.";
+            VacioEs = "Sesión graba cómo rinde la PC mientras jugás (FPS, 1 % y 0.1 % low, tirones, temperaturas, VRAM, RAM) y te dice en una línea qué la frena y qué hacer.\r\nTocá \"Grabar sesión\", o prendé Ajustes > \"Grabar sesiones solas al jugar\" para que grabe sola con los juegos de la lista del Overlay de rendimiento.";
+            VacioEn = "Session records how the PC performs while you play (FPS, 1% and 0.1% low, stutters, temperatures, VRAM, RAM) and tells you in one line what holds it back and what to do.\r\nPress \"Record session\", or turn on Settings > \"Record sessions automatically while gaming\" so it records by itself with the games in the Performance overlay list.";
             ApagadoEs = "La grabación de sesión está apagada. Prendela con la casilla \"Activado\".";
             ApagadoEn = "Session recording is off. Turn it on with the \"Enabled\" box.";
         }
 
+        // El contador de la pestaña cuenta los reportes que todavia no viste (el total no dice nada: crece para siempre)
+        int vistos = -1;
+        internal override int Contador()
+        {
+            int n = base.Contador();
+            if (vistos < 0) { int.TryParse(App.Ajuste("sesion_visto") ?? "", out vistos); }
+            if (vistos > n) vistos = 0;   // se limpio la pestaña
+            return n - vistos;
+        }
+        internal void MarcarVisto()
+        {
+            int n = base.Contador();
+            if (vistos == n) return;
+            vistos = n; App.GuardarAjuste("sesion_visto", n.ToString());
+        }
         protected override void Empezar() { }
         protected override void Terminar() { if (OvMgr.Grabando) OvMgr.TerminarSesion(); }
 
@@ -77,6 +92,7 @@ namespace Xuca
             if (!radios.Exists(delegate (RadioButton r) { return r.Checked; })) radios[1].Checked = true;
 
             Button grabar = Boton(f, k);
+            Button copiar = Boton(f, k);
             Button brio = Boton(f, k);
             Label est = new Label(); est.AutoSize = true; est.Margin = new Padding(0, (int)(4 * k), 0, 0);
             est.MaximumSize = new Size((int)(900 * k), 0);
@@ -93,6 +109,9 @@ namespace Xuca
                 if (err != null) MessageBox.Show(err, Pulso.Nombre, MessageBoxButtons.OK, MessageBoxIcon.Warning);
             };
             brio.Click += delegate { AbrirBrio(); };
+            // El ultimo reporte (queda en el historial, asi se puede copiar aunque se haya cerrado Pulso), sin datos personales
+            DateTime copiado = DateTime.MinValue;
+            copiar.Click += delegate { if (Copiar(UltimoBloque())) copiado = DateTime.Now; };
 
             Timer t = new Timer(); t.Interval = 500;
             MethodInvoker poner = delegate
@@ -101,13 +120,15 @@ namespace Xuca
                 grabar.Text = g ? T("■  Detener y armar el reporte", "■  Stop and build the report") : T("●  Grabar sesión", "●  Record session");
                 grabar.Enabled = g || (Activo && Pulso.Win10);
                 foreach (RadioButton r in radios) r.Enabled = !g;
+                copiar.Text = (DateTime.Now - copiado).TotalSeconds < 3 ? T("Copiado", "Copied") : T("Copiar reporte", "Copy report");
+                copiar.Enabled = !g && UltimoBloque() != null;
                 brio.Text = BrioRuta() != null ? T("Abrir Brío", "Open Brío") : T("Descargar Brío", "Get Brío");
                 if (!Pulso.Win10) est.Text = Pulso.SoloWin10("La grabación de sesión", "Session recording");
                 else if (!Activo) est.Text = T(ApagadoEs, ApagadoEn);
                 else if (g)
                 {
                     TimeSpan q = OvMgr.Falta;
-                    est.Text = T("Grabando: quedan ", "Recording: ") + ((int)q.TotalMinutes) + ":" + q.Seconds.ToString("00") + T(". Usá la PC o jugá normal; al terminar el reporte aparece abajo.", " left. Use the PC or play as usual; the report shows up below when it ends.");
+                    est.Text = (OvMgr.GrabandoAuto ? T("Grabación automática. ", "Automatic recording. ") : "") + T("Grabando: quedan ", "Recording: ") + ((int)q.TotalMinutes) + ":" + q.Seconds.ToString("00") + T(". Usá la PC o jugá normal; al terminar el reporte aparece abajo.", " left. Use the PC or play as usual; the report shows up below when it ends.");
                 }
                 else est.Text = T("Mide lo que tengas al frente (un juego, un editor de video, el navegador). Brío es la app hermana de Pulso que optimiza Windows: el reporte te dice cuándo conviene usarla.",
                                   "It measures whatever is in front (a game, a video editor, the browser). Brío is Pulso's sister app that optimizes Windows: the report tells you when it is worth using.");
@@ -119,7 +140,7 @@ namespace Xuca
             return f;
         }
 
-        static Button Boton(FlowLayoutPanel f, float k)
+        internal static Button Boton(FlowLayoutPanel f, float k)   // tambien lo usa Errores (Abrir minidumps)
         {
             Button b = new Button(); b.AutoSize = true; b.FlatStyle = FlatStyle.Flat; b.Cursor = Cursors.Hand;
             b.FlatAppearance.BorderColor = Color.FromArgb(120, 128, 140);
@@ -139,6 +160,7 @@ namespace Xuca
             public float CpuTMax = float.NaN, GpuTMax = float.NaN, LimCpu, RamMax = float.NaN, VramMax = float.NaN, VramTotal = float.NaN, PagMax = float.NaN;
             public int Tirones, ThrottleCpu, ThrottleGpu, Problemas;
             public string Ruta, GpuNombre = "";
+            public string Cuello = "";   // sale de Armar: el cuello de botella en pocas palabras, para el veredicto ("" = ninguno)
         }
 
         static string T(string es, string en) { return Modulo.T(es, en); }
@@ -205,13 +227,18 @@ namespace Xuca
             bool ramTope = (!float.IsNaN(d.RamMax) && d.RamMax >= 90) || (d.RamTotalGB > 0 && d.RamTotalGB - d.RamGbMax < 1.0);
             bool pagina = (Hay(d.PagProm) && d.PagProm >= 300) || (!float.IsNaN(d.PagMax) && d.PagMax >= 2000);
             DiscoFisico discoSis = Disco(pcL, Path.GetPathRoot(Environment.SystemDirectory)), discoApp = d.Ruta != null ? Disco(pcL, Path.GetPathRoot(d.Ruta)) : null;
-            if (gpuTope) limita.Add(T("La placa de video (" + F0(d.GpuUProm) + " % de uso promedio) es el límite: es lo esperable en un juego exigente.", "The graphics card (" + F0(d.GpuUProm) + " % average load) is the limit: expected in a demanding game."));
-            if (cpuTope) limita.Add(T("El procesador: su núcleo más cargado estuvo al " + F0(d.NucleoProm) + " % mientras la placa de video esperaba al " + F0(d.GpuUProm) + " %.", "The CPU: its busiest core was at " + F0(d.NucleoProm) + " % while the graphics card waited at " + F0(d.GpuUProm) + " %."));
-            if (vramTope) limita.Add(T("La VRAM: llegó a " + F1(d.VramMax / 1024) + " de " + F1(d.VramTotal / 1024) + " GB. Al llenarse, las texturas pasan a la RAM y aparecen tirones.", "VRAM: it reached " + F1(d.VramMax / 1024) + " of " + F1(d.VramTotal / 1024) + " GB. Once full, textures spill into RAM and stutters appear."));
-            if (ramTope) limita.Add(T("La RAM: llegó al " + F0(d.RamMax) + " % (" + F1(d.RamGbMax) + " de " + F1(d.RamTotalGB) + " GB) y casi no quedó memoria libre.", "RAM: it reached " + F0(d.RamMax) + " % (" + F1(d.RamGbMax) + " of " + F1(d.RamTotalGB) + " GB) with almost no free memory left."));
-            if (pagina) limita.Add(T("El disco: Windows leyó en promedio " + F0(d.PagProm) + " páginas/s del disco (pico " + F0(d.PagMax) + ") porque no estaban en la RAM" + (discoSis != null ? ", y el disco del sistema es " + discoSis.Tipo : "") + ".", "The drive: Windows read an average of " + F0(d.PagProm) + " pages/s from disk (peak " + F0(d.PagMax) + ") because they were not in RAM" + (discoSis != null ? ", and the system drive is " + discoSis.Tipo : "") + "."));
+            if (gpuTope) limita.Add(Semaforo.Marca(Nivel.Gris) + T("La placa de video (" + F0(d.GpuUProm) + " % de uso promedio) es el límite: es lo esperable en un juego exigente.", "The graphics card (" + F0(d.GpuUProm) + " % average load) is the limit: expected in a demanding game."));
+            if (cpuTope) limita.Add(Semaforo.Marca(Nivel.Amarillo) + T("El procesador: su núcleo más cargado estuvo al " + F0(d.NucleoProm) + " % mientras la placa de video esperaba al " + F0(d.GpuUProm) + " %.", "The CPU: its busiest core was at " + F0(d.NucleoProm) + " % while the graphics card waited at " + F0(d.GpuUProm) + " %."));
+            if (vramTope) limita.Add(Semaforo.Marca(Nivel.Amarillo) + T("La VRAM: llegó a " + F1(d.VramMax / 1024) + " de " + F1(d.VramTotal / 1024) + " GB. Al llenarse, las texturas pasan a la RAM y aparecen tirones.", "VRAM: it reached " + F1(d.VramMax / 1024) + " of " + F1(d.VramTotal / 1024) + " GB. Once full, textures spill into RAM and stutters appear."));
+            if (ramTope) limita.Add(Semaforo.Marca(Nivel.Amarillo) + T("La RAM: llegó al " + F0(d.RamMax) + " % (" + F1(d.RamGbMax) + " de " + F1(d.RamTotalGB) + " GB) y casi no quedó memoria libre.", "RAM: it reached " + F0(d.RamMax) + " % (" + F1(d.RamGbMax) + " of " + F1(d.RamTotalGB) + " GB) with almost no free memory left."));
+            if (pagina) limita.Add(Semaforo.Marca(Nivel.Amarillo) + T("El disco: Windows leyó en promedio " + F0(d.PagProm) + " páginas/s del disco (pico " + F0(d.PagMax) + ") porque no estaban en la RAM" + (discoSis != null ? ", y el disco del sistema es " + discoSis.Tipo : "") + ".", "The drive: Windows read an average of " + F0(d.PagProm) + " pages/s from disk (peak " + F0(d.PagMax) + ") because they were not in RAM" + (discoSis != null ? ", and the system drive is " + discoSis.Tipo : "") + "."));
+            // Para el veredicto de arriba (Bench.Veredicto): el mas importante de los que frenan (la GPU al tope no es un cuello: es lo esperable)
+            if (cpuTope) d.Cuello = T("en el procesador: su núcleo más cargado iba al " + F0(d.NucleoProm) + " % y la placa de video solo al " + F0(d.GpuUProm) + " %", "in the CPU: its busiest core was at " + F0(d.NucleoProm) + " % and the graphics card only at " + F0(d.GpuUProm) + " %");
+            else if (vramTope) d.Cuello = T("en la VRAM: llegó a " + F1(d.VramMax / 1024) + " de " + F1(d.VramTotal / 1024) + " GB", "in VRAM: it reached " + F1(d.VramMax / 1024) + " of " + F1(d.VramTotal / 1024) + " GB");
+            else if (ramTope) d.Cuello = T("en la RAM: llegó al " + F0(d.RamMax) + " %", "in RAM: it reached " + F0(d.RamMax) + " %");
+            else if (pagina) d.Cuello = T("en el disco: Windows paginó " + F0(d.PagProm) + " páginas/s en promedio", "in the drive: Windows paged " + F0(d.PagProm) + " pages/s on average");
             if (limita.Count == 0)
-                L.Add(T("  Ningún componente quedó al tope" + (Hay(d.GpuUProm) ? " (placa de video al " + F0(d.GpuUProm) + " % en promedio)" : "") + ": hay margen. Si jugabas, probablemente hay un tope de FPS o VSync.", "  No part was maxed out" + (Hay(d.GpuUProm) ? " (graphics card at " + F0(d.GpuUProm) + " % on average)" : "") + ": there is headroom. If you were gaming, there is probably an FPS cap or VSync."));
+                L.Add("  " + Semaforo.Marca(Nivel.Verde) + T("Ningún componente quedó al tope" + (Hay(d.GpuUProm) ? " (placa de video al " + F0(d.GpuUProm) + " % en promedio)" : "") + ": hay margen. Si jugabas, probablemente hay un tope de FPS o VSync.", "No part was maxed out" + (Hay(d.GpuUProm) ? " (graphics card at " + F0(d.GpuUProm) + " % on average)" : "") + ": there is headroom. If you were gaming, there is probably an FPS cap or VSync."));
             foreach (string x in limita) L.Add("  - " + x);
             L.Add(T("  Resolución activa: ", "  Active resolution: ") + pantalla.Width + "x" + pantalla.Height + (discoApp != null ? T("   ·   la app corre desde un ", "   ·   the app runs from a ") + discoApp.Tipo + " (" + discoApp.Letras + ")" : ""));
 
@@ -220,7 +247,7 @@ namespace Xuca
             // Windows
             ulong upMs = 0; try { upMs = GetTickCount64(); } catch { }
             double upDias = upMs / 86400000.0;
-            if (upDias >= 7) { D.Add(T("Windows lleva " + F0(upDias) + " días sin reiniciarse (el \"Apagar\" con inicio rápido no cuenta): se acumulan procesos y memoria ocupada. Reiniciá antes de jugar.", "Windows has been up for " + F0(upDias) + " days without a restart (\"Shut down\" with fast startup does not count): processes and used memory pile up. Restart before gaming.")); }
+            if (upDias >= 7) { D.Add(Semaforo.Marca(Nivel.Amarillo) + T("Windows lleva " + F0(upDias) + " días sin reiniciarse (el \"Apagar\" con inicio rápido no cuenta): se acumulan procesos y memoria ocupada. Reiniciá antes de jugar.", "Windows has been up for " + F0(upDias) + " days without a restart (\"Shut down\" with fast startup does not count): processes and used memory pile up. Restart before gaming.")); }
             int procs = 0, servicios = 0; List<string> fondo = new List<string>();
             try { foreach (Process p in Process.GetProcesses()) { procs++; try { if (FondoPesado.IsMatch(p.ProcessName) && !fondo.Contains(p.ProcessName)) fondo.Add(p.ProcessName); } catch { } p.Dispose(); } } catch { }
             try { foreach (System.ServiceProcess.ServiceController s in System.ServiceProcess.ServiceController.GetServices()) { try { if (s.Status == System.ServiceProcess.ServiceControllerStatus.Running) servicios++; } catch { } s.Dispose(); } } catch { }
@@ -229,7 +256,7 @@ namespace Xuca
             bool telemetria = false; try { using (System.ServiceProcess.ServiceController s = new System.ServiceProcess.ServiceController("DiagTrack")) telemetria = s.Status == System.ServiceProcess.ServiceControllerStatus.Running; } catch { }
             if (procs >= 220 || servicios >= 130 || fondo.Count > 0 || pesados.Count >= 3)
             {
-                D.Add(T("Mucho en segundo plano: " + procs + " procesos y " + servicios + " servicios andando, " + inicio.Count + " programas en el inicio automático" + (pesados.Count > 0 ? " (" + string.Join(", ", pesados.ToArray()) + ")" : "") + (fondo.Count > 0 ? "; abiertos de fondo: " + string.Join(", ", fondo.ToArray()) : "") + (telemetria ? "; la telemetría de Windows (DiagTrack) está activa" : "") + ".",
+                D.Add(Semaforo.Marca(Nivel.Amarillo) + T("Mucho en segundo plano: " + procs + " procesos y " + servicios + " servicios andando, " + inicio.Count + " programas en el inicio automático" + (pesados.Count > 0 ? " (" + string.Join(", ", pesados.ToArray()) + ")" : "") + (fondo.Count > 0 ? "; abiertos de fondo: " + string.Join(", ", fondo.ToArray()) : "") + (telemetria ? "; la telemetría de Windows (DiagTrack) está activa" : "") + ".",
                         "A lot in the background: " + procs + " processes and " + servicios + " services running, " + inicio.Count + " programs in automatic startup" + (pesados.Count > 0 ? " (" + string.Join(", ", pesados.ToArray()) + ")" : "") + (fondo.Count > 0 ? "; open in the background: " + string.Join(", ", fondo.ToArray()) : "") + (telemetria ? "; Windows telemetry (DiagTrack) is running" : "") + "."));
                 brio.Add(T("limpiar el inicio automático y los servicios y procesos de fondo que no usás", "clean up startup and the background services and processes you do not use"));
             }
@@ -238,7 +265,7 @@ namespace Xuca
             {
                 bool disco = eventos.Exists(delegate (string x) { return Regex.IsMatch(x, @"^(disk|Ntfs|volmgr|stornvme|storahci)\b", RegexOptions.IgnoreCase); });
                 bool cortes = eventos.Exists(delegate (string x) { return Regex.IsMatch(x, @"^(Kernel-Power|BugCheck|WHEA-Logger)\b", RegexOptions.IgnoreCase); });
-                D.Add(T("Errores críticos en el visor de eventos de los últimos 7 días (" + string.Join(", ", eventos.ToArray()) + "). "
+                D.Add(Semaforo.Marca(disco || cortes ? Nivel.Rojo : Nivel.Amarillo) + T("Errores críticos en el visor de eventos de los últimos 7 días (" + string.Join(", ", eventos.ToArray()) + "). "
                         + (disco ? "Hay errores de disco: corré \"chkdsk C: /scan\" y revisá la salud en la pestaña Discos. " : "")
                         + (cortes ? "La PC se apagó de golpe, tuvo un pantallazo o un error de hardware: el detalle está en la pestaña Errores. " : "")
                         + "Para descartar archivos de Windows dañados, en una terminal como administrador: \"sfc /scannow\" y después \"DISM /Online /Cleanup-Image /RestoreHealth\".",
@@ -250,7 +277,7 @@ namespace Xuca
             double ramVisible = d.RamTotalGB;
             if (win11 && !recortado && ramVisible > 0 && ramVisible <= 8.5)
             {
-                D.Add(T("Windows 11 completo con " + F0(ramVisible) + " GB de RAM: el sistema solo ya ocupa 3 a 4 GB y le deja poco al juego.", "Full Windows 11 with " + F0(ramVisible) + " GB of RAM: the system alone takes 3 to 4 GB and leaves little for the game."));
+                D.Add(Semaforo.Marca(Nivel.Amarillo) + T("Windows 11 completo con " + F0(ramVisible) + " GB de RAM: el sistema solo ya ocupa 3 a 4 GB y le deja poco al juego.", "Full Windows 11 with " + F0(ramVisible) + " GB of RAM: the system alone takes 3 to 4 GB and leaves little for the game."));
                 brio.Add(T("aligerar Windows (apps, servicios y efectos que no usás) para liberar RAM", "lighten Windows (apps, services and effects you do not use) to free RAM"));
             }
             // RAM e integrada
@@ -259,33 +286,33 @@ namespace Xuca
             {
                 double reservada = ramVisible > 0 ? F.RamTotalGB - ramVisible : 0;
                 if (igpu && reservada >= 1.0)
-                    D.Add(T("Tenés " + F.RamTotalGB + " GB con gráfica integrada y el hardware se reserva " + F1(reservada) + " GB para video: al juego le queda menos. " + (notebook ? "En notebooks la BIOS suele estar bloqueada: si aparece la opción (UMA Frame Buffer, iGPU Memory o DVMT), bajala a 512 MB; si no, no se puede cambiar." : "Bajala a 512 MB en la BIOS (UMA Frame Buffer Size, iGPU Memory o DVMT Pre-Allocated, según la placa)."),
+                    D.Add(Semaforo.Marca(Nivel.Amarillo) + T("Tenés " + F.RamTotalGB + " GB con gráfica integrada y el hardware se reserva " + F1(reservada) + " GB para video: al juego le queda menos. " + (notebook ? "En notebooks la BIOS suele estar bloqueada: si aparece la opción (UMA Frame Buffer, iGPU Memory o DVMT), bajala a 512 MB; si no, no se puede cambiar." : "Bajala a 512 MB en la BIOS (UMA Frame Buffer Size, iGPU Memory o DVMT Pre-Allocated, según la placa)."),
                             "You have " + F.RamTotalGB + " GB with integrated graphics and the hardware reserves " + F1(reservada) + " GB for video: the game gets less. " + (notebook ? "Laptop BIOSes are often locked: if the option exists (UMA Frame Buffer, iGPU Memory or DVMT), lower it to 512 MB; otherwise it cannot be changed." : "Lower it to 512 MB in the BIOS (UMA Frame Buffer Size, iGPU Memory or DVMT Pre-Allocated, depending on the board).")));
                 if (F.RamCanalNivel == Nivel.Amarillo)
-                    D.Add(T("La RAM anda en single channel (un solo módulo o mal ubicados): con gráfica integrada eso le quita mucho rendimiento. Con dos módulos iguales en las ranuras que indica el manual pasa a dual channel.", "RAM runs in single channel (one stick or wrong slots): with integrated graphics that costs a lot of performance. Two matching sticks in the slots the manual says give dual channel."));
+                    D.Add(Semaforo.Marca(Nivel.Amarillo) + T("La RAM anda en single channel (un solo módulo o mal ubicados): con gráfica integrada eso le quita mucho rendimiento. Con dos módulos iguales en las ranuras que indica el manual pasa a dual channel.", "RAM runs in single channel (one stick or wrong slots): with integrated graphics that costs a lot of performance. Two matching sticks in the slots the manual says give dual channel."));
             }
             if (F != null && F.RamXmpNivel == Nivel.Amarillo)
-                D.Add(T("El XMP/EXPO/DOCP está apagado: la RAM anda más lenta que su velocidad de fábrica. Se activa en la BIOS.", "XMP/EXPO/DOCP is off: RAM runs slower than its rated speed. It is enabled in the BIOS."));
+                D.Add(Semaforo.Marca(Nivel.Amarillo) + T("El XMP/EXPO/DOCP está apagado: la RAM anda más lenta que su velocidad de fábrica. Se activa en la BIOS.", "XMP/EXPO/DOCP is off: RAM runs slower than its rated speed. It is enabled in the BIOS."));
             // Disco y paginacion
             bool lentoSis = discoSis != null && discoSis.Lento, lentoApp = discoApp != null && discoApp.Lento;
             if (pagina && (lentoSis || lentoApp))
             {
-                D.Add(T("Hubo mucha paginación sobre un " + (lentoSis ? discoSis.Tipo : discoApp.Tipo) + ": eso da tirones (stuttering). Mové el archivo de paginación y el juego al SSD o NVMe más rápido, ajustá la memoria virtual y liberá RAM antes de jugar.", "There was heavy paging on a " + (lentoSis ? discoSis.Tipo : discoApp.Tipo) + ": that causes stuttering. Move the page file and the game to the fastest SSD or NVMe, adjust virtual memory and free RAM before gaming."));
+                D.Add(Semaforo.Marca(Nivel.Amarillo) + T("Hubo mucha paginación sobre un " + (lentoSis ? discoSis.Tipo : discoApp.Tipo) + ": eso da tirones (stuttering). Mové el archivo de paginación y el juego al SSD o NVMe más rápido, ajustá la memoria virtual y liberá RAM antes de jugar.", "There was heavy paging on a " + (lentoSis ? discoSis.Tipo : discoApp.Tipo) + ": that causes stuttering. Move the page file and the game to the fastest SSD or NVMe, adjust virtual memory and free RAM before gaming."));
                 brio.Add(T("liberar RAM y ajustar la memoria virtual antes de jugar", "free RAM and adjust virtual memory before gaming"));
             }
             else if (pagina)
             {
-                D.Add(T("Hubo mucha paginación: Windows tuvo que ir al disco a buscar memoria. Cerrá lo que no uses antes de jugar o sumá RAM.", "There was heavy paging: Windows had to fetch memory from disk. Close what you do not use before gaming or add RAM."));
+                D.Add(Semaforo.Marca(Nivel.Amarillo) + T("Hubo mucha paginación: Windows tuvo que ir al disco a buscar memoria. Cerrá lo que no uses antes de jugar o sumá RAM.", "There was heavy paging: Windows had to fetch memory from disk. Close what you do not use before gaming or add RAM."));
                 brio.Add(T("liberar RAM antes de jugar", "free RAM before gaming"));
             }
             else if (lentoApp)
-                D.Add(T("La app corre desde un " + discoApp.Tipo + ": las cargas y los tirones al cargar zonas nuevas mejoran mucho en un SSD o NVMe.", "The app runs from a " + discoApp.Tipo + ": loading and stutters when loading new areas improve a lot on an SSD or NVMe."));
+                D.Add(Semaforo.Marca(Nivel.Amarillo) + T("La app corre desde un " + discoApp.Tipo + ": las cargas y los tirones al cargar zonas nuevas mejoran mucho en un SSD o NVMe.", "The app runs from a " + discoApp.Tipo + ": loading and stutters when loading new areas improve a lot on an SSD or NVMe."));
             // Graficos y procesos
             if (gpuTope && Hay(d.Fps) && d.Fps < 60)
-                D.Add(T("La placa de video no da más (" + F0(d.Fps) + " FPS promedio a " + pantalla.Width + "x" + pantalla.Height + "): bajá la resolución o usá escalado (DLSS, FSR, XeSS), y bajá sombras, volumétricos y oclusión ambiental.", "The graphics card is maxed out (" + F0(d.Fps) + " FPS average at " + pantalla.Width + "x" + pantalla.Height + "): lower the resolution or use upscaling (DLSS, FSR, XeSS), and lower shadows, volumetrics and ambient occlusion."));
+                D.Add(Semaforo.Marca(Nivel.Amarillo) + T("La placa de video no da más (" + F0(d.Fps) + " FPS promedio a " + pantalla.Width + "x" + pantalla.Height + "): bajá la resolución o usá escalado (DLSS, FSR, XeSS), y bajá sombras, volumétricos y oclusión ambiental.", "The graphics card is maxed out (" + F0(d.Fps) + " FPS average at " + pantalla.Width + "x" + pantalla.Height + "): lower the resolution or use upscaling (DLSS, FSR, XeSS), and lower shadows, volumetrics and ambient occlusion."));
             if (cpuTope || (Hay(d.CpuUProm) && d.CpuUProm >= 85))
             {
-                D.Add(T("El procesador está saturado: cerrá los procesos residentes que no necesitás mientras jugás y bajá opciones que cargan al CPU (distancia de dibujado, multitudes, física).", "The CPU is saturated: close the resident processes you do not need while gaming and lower CPU-heavy options (draw distance, crowds, physics)."));
+                D.Add(Semaforo.Marca(Nivel.Amarillo) + T("El procesador está saturado: cerrá los procesos residentes que no necesitás mientras jugás y bajá opciones que cargan al CPU (distancia de dibujado, multitudes, física).", "The CPU is saturated: close the resident processes you do not need while gaming and lower CPU-heavy options (draw distance, crowds, physics)."));
                 brio.Add(T("cerrar los procesos residentes y priorizar el juego", "close resident processes and prioritize the game"));
             }
             if (d.ThrottleCpu >= 3 || d.ThrottleGpu >= 3)
@@ -293,9 +320,9 @@ namespace Xuca
 
             L.Add("");
             L.Add(T("DIAGNÓSTICO DEL SISTEMA", "SYSTEM DIAGNOSIS") + " (" + Junta(prod, edicionVer, version) + (recortado ? T(", edición recortada", ", stripped-down edition") : "") + " · " + Junta(fab, modelo) + (fab + modelo != "" ? " · " : "") + (notebook ? "notebook" : T("PC de escritorio", "desktop PC")) + "):");
-            if (D.Count == 0) L.Add(T("  Windows y el hardware no muestran nada que frene el rendimiento.", "  Windows and the hardware show nothing holding performance back."));
+            if (D.Count == 0) L.Add("  " + Semaforo.Marca(Nivel.Verde) + T("Windows y el hardware no muestran nada que frene el rendimiento.", "Windows and the hardware show nothing holding performance back."));
             foreach (string x in D) L.Add("  - " + x);
-            if (recortado) L.Add(T("  - Tu Windows ya es una edición recortada: Brío no necesita volver a quitarle apps.", "  - Your Windows is already a stripped-down edition: Brío does not need to remove apps again."));
+            if (recortado) L.Add("  - " + Semaforo.Marca(Nivel.Gris) + T("Tu Windows ya es una edición recortada: Brío no necesita volver a quitarle apps.", "Your Windows is already a stripped-down edition: Brío does not need to remove apps again."));
 
             // ---- Cierre: cuando conviene Brío ----
             bool estable = d.Problemas == 0 && D.Count == 0 && limita.Count <= 1 && !vramTope && !ramTope && !pagina
@@ -360,13 +387,14 @@ namespace Xuca
             return r;
         }
 
-        // Origen de los errores criticos del registro Sistema en los ultimos 7 dias (criticos, de disco y de hardware)
+        // Origen de los errores criticos del registro Sistema en los ultimos 7 dias (criticos, de disco y de hardware).
+        // NTFS escribe como "Microsoft-Windows-Ntfs" en Windows 10/11 (con solo "Ntfs" se perdian esos)
         static List<string> Eventos()
         {
             List<string> r = new List<string>();
             try
             {
-                string q = "*[System[(Level=1 or (Level=2 and (Provider[@Name='disk'] or Provider[@Name='Ntfs'] or Provider[@Name='volmgr'] or Provider[@Name='stornvme'] or Provider[@Name='storahci'] or Provider[@Name='Microsoft-Windows-WHEA-Logger']))) and TimeCreated[timediff(@SystemTime) <= 604800000]]]";
+                string q = "*[System[(Level=1 or (Level=2 and (Provider[@Name='disk'] or Provider[@Name='Ntfs'] or Provider[@Name='Microsoft-Windows-Ntfs'] or Provider[@Name='volmgr'] or Provider[@Name='stornvme'] or Provider[@Name='storahci'] or Provider[@Name='Microsoft-Windows-WHEA-Logger']))) and TimeCreated[timediff(@SystemTime) <= 604800000]]]";
                 using (System.Diagnostics.Eventing.Reader.EventLogReader lr = new System.Diagnostics.Eventing.Reader.EventLogReader(new System.Diagnostics.Eventing.Reader.EventLogQuery("System", System.Diagnostics.Eventing.Reader.PathType.LogName, q)))
                 {
                     Dictionary<string, int> n = new Dictionary<string, int>();

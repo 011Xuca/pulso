@@ -35,6 +35,7 @@ namespace Xuca
         readonly object cerrojoProc = new object();
         // Para no repetir el mismo aviso muchas veces seguidas
         readonly Dictionary<string, DateTime> ultimo = new Dictionary<string, DateTime>();
+        readonly Dictionary<string, List<DateTime>> repes = new Dictionary<string, List<DateTime>>();
 
         protected override void Empezar()
         {
@@ -55,6 +56,23 @@ namespace Xuca
                 wApp.Enabled = true;
             }
             catch (Exception ex) { Log("Error Application: " + ex.Message); }
+        }
+
+        // Arriba de la pestaña, solo si Windows guardo volcados de pantallazos: un boton para abrir esa carpeta
+        // (es lo que piden WhoCrashed o BlueScreenView, y lo que dice "QUÉ PROBAR" de un pantallazo)
+        public override System.Windows.Forms.Control PanelExtra()
+        {
+            string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Minidump");
+            int n = 0;
+            try { if (Directory.Exists(dir)) n = Directory.GetFiles(dir, "*.dmp").Length; } catch { }
+            if (n == 0) return null;
+            System.Windows.Forms.FlowLayoutPanel f = new System.Windows.Forms.FlowLayoutPanel();
+            float k = 1; try { k = f.DeviceDpi / 96f; } catch { }
+            f.Height = (int)(40 * k); f.Padding = new System.Windows.Forms.Padding(0, (int)(6 * k), (int)(10 * k), 0);
+            System.Windows.Forms.Button b = MonitorSesion.Boton(f, k);
+            b.Text = T("Abrir minidumps (" + n + ")", "Open minidumps (" + n + ")");
+            b.Click += delegate { try { System.Diagnostics.Process.Start("explorer.exe", "\"" + dir + "\""); } catch { } };
+            return f;
         }
 
         protected override void Terminar()
@@ -119,7 +137,61 @@ namespace Xuca
         }
 
         // ---------- Que es cada evento ----------
-        class Aviso { public string Tipo, Titulo; public List<string> Que = new List<string>(), Probar = new List<string>(), Pc = new List<string>(); public DateTime T; public List<string> Crudo = new List<string>(); }
+        class Aviso { public string Tipo, Titulo; public List<string> Que = new List<string>(), Probar = new List<string>(), Pc = new List<string>(); public DateTime T; public List<string> Crudo = new List<string>(); public Nivel Nv = Nivel.Gris; public int Veces; }
+
+        // ---------- Driver del adaptador de red (Wi-Fi o cable) ----------
+        // Intel Wi-Fi (Netwtw14, Netwbw02, Netwsw00...), Intel Ethernet (e1dexpress...), Realtek, Qualcomm y MediaTek
+        static readonly Regex DriverRed = new Regex(@"^(Netw[a-z]{2}\d+|e1[a-z]?express|e1[a-z]\d+x64|rt640x64|rt68cx21x64|rtwlane\w*|rtux64w10|Qcamain\w*|mtkwl\w*)$", RegexOptions.IgnoreCase);
+        const int RedMismaCaidaSeg = 60;   // un reinicio del driver anota 5 a 10 eventos en el mismo segundo: todo eso es UNA caida
+        const int RedVentanaMin = 60;      // las caidas se cuentan en la ultima hora...
+        const int RedRojoCaidas = 3;       // ...y desde 3 ya no es casualidad: rojo (1 o 2 = amarillo, indicio)
+
+        public static bool EsDriverRed(EventRecord e) { return EsDriverRed(e.ProviderName, e.Id, e.Level.HasValue ? e.Level.Value : 4); }
+        internal static bool EsDriverRed(string prov, int id, int nivel)
+        {
+            prov = prov ?? "";
+            if (prov == "Microsoft-Windows-NDIS" && id == 10317) return true;            // "Fatal error: the miniport has..."
+            if (prov == "Microsoft-Windows-WLAN-AutoConfig" && id == 10002) return true;  // "WLAN Extensibility Module has stopped"
+            if (!DriverRed.IsMatch(prov)) return false;
+            // Solo errores: estos drivers tambien anotan avisos sueltos (por ejemplo Netwtw 6062) que no son nada.
+            // 5002/5005/5010 de Intel son "no funciona bien", "error interno" y "devolvio un valor invalido": se cuentan siempre
+            return nivel <= 2 || (prov.StartsWith("Netw", StringComparison.OrdinalIgnoreCase) && (id == 5002 || id == 5005 || id == 5010));
+        }
+
+        // Suma una caida si el evento esta a mas de RedMismaCaidaSeg del evento ANTERIOR (no del comienzo de la caida: una
+        // rafaga larga y seguida es una sola caida) y devuelve cuantas hubo en RedVentanaMin
+        internal static int CaidasRed(List<DateTime> caidas, ref DateTime ultimo, DateTime t)
+        {
+            if (caidas.Count == 0 || Math.Abs((t - ultimo).TotalSeconds) > RedMismaCaidaSeg) caidas.Add(t);
+            ultimo = t;
+            caidas.RemoveAll(delegate (DateTime x) { return (t - x).TotalMinutes > RedVentanaMin; });
+            return caidas.Count;
+        }
+        readonly List<DateTime> caidasRed = new List<DateTime>();
+        DateTime ultimoRed = DateTime.MinValue;
+
+        // Pantallazo que se aviso con el evento de apagado (Kernel-Power 41 con codigo): el informe 1001 de ese mismo
+        // pantallazo puede llegar minutos despues del arranque y no se tiene que contar otra vez
+        DateTime pantallazoPorApagado = DateTime.MinValue;
+
+        // Kernel-Power 41: dato 5 = SleepInProgress, dato 6 = PowerButtonTimestamp (distinto de 0: se mantuvo apretado el boton)
+        static bool Prop0(EventRecord e, int i) { string s; Prop(e, i, out s); return s == "" || s == "0" || s.Equals("false", StringComparison.OrdinalIgnoreCase); }
+
+        // Que tan seguro es cada evento: Rojo = falla confirmada (se perdio lo que estaba andando o hay datos en riesgo),
+        // Amarillo = Windows se recupero solo, lo corrigio el hardware o es un indicio (puede no ser nada si pasa una vez)
+        static Nivel NivelDe(EventRecord e, string tipo)
+        {
+            string prov = e.ProviderName ?? "";
+            switch (tipo)
+            {
+                case "pantallazo": return Nivel.Rojo;
+                case "apagon": return Prop0(e, 5) && Prop0(e, 6) ? Nivel.Rojo : Nivel.Amarillo;   // a mano o en reposo: no es una falla en si
+                case "video": return prov == "Display" ? Nivel.Rojo : Nivel.Amarillo;                // 4101 = el driver se colgo de verdad
+                case "hardware": return e.Level.HasValue && e.Level.Value <= 2 ? Nivel.Rojo : Nivel.Amarillo;   // nivel 3 = corregido
+                case "disco": return (prov == "disk" && e.Id == 7) || (prov == "Microsoft-Windows-Ntfs" && e.Id == 55) ? Nivel.Rojo : Nivel.Amarillo;   // sector danado / sistema de archivos corrupto; el resto son reintentos
+            }
+            return Nivel.Amarillo;
+        }
 
         static int Prop(EventRecord e, int i, out string s)
         {
@@ -147,24 +219,51 @@ namespace Xuca
 
                 if ((prov == "Display" && id == 4101) || (prov == "nvlddmkm" && (id == 13 || id == 14 || id == 153)) || ((prov == "amdkmdag" || prov == "amdwddmg" || prov == "igfx" || prov == "igfxn") && e.Level.HasValue && e.Level.Value <= 2))
                     tipo = "video";
-                else if (prov == "Microsoft-Windows-WER-SystemErrorReporting" && id == 1001) tipo = "pantallazo";
-                else if (prov == "Microsoft-Windows-Kernel-Power" && id == 41) { string bc; Prop(e, 0, out bc); if (hayPantallazo || (bc != "" && bc != "0")) continue; tipo = "apagon"; }
+                else if (prov == "Microsoft-Windows-WER-SystemErrorReporting" && id == 1001)
+                {
+                    DateTime t = e.TimeCreated ?? DateTime.Now;
+                    if (t >= pantallazoPorApagado && t <= pantallazoPorApagado.AddMinutes(30)) continue;   // ya se aviso con el Kernel-Power 41
+                    tipo = "pantallazo";
+                }
+                else if (prov == "Microsoft-Windows-Kernel-Power" && id == 41)
+                {
+                    if (hayPantallazo) continue;   // el 1001 del mismo lote ya lo explica
+                    // Con codigo de pantallazo y sin el 1001 (Windows no llego a guardar el volcado: pasa justo cuando falla el disco)
+                    // tambien es un pantallazo; antes se descartaba y no se avisaba nada
+                    tipo = Prop0(e, 0) ? "apagon" : "pantallazo";
+                    if (tipo == "pantallazo") pantallazoPorApagado = e.TimeCreated ?? DateTime.Now;
+                }
                 else if (prov == "Microsoft-Windows-WHEA-Logger") tipo = "hardware";
+                else if (EsDriverRed(e)) tipo = "red";
                 else if ((prov == "disk" && (id == 7 || id == 11 || id == 51 || id == 153)) || (prov == "Microsoft-Windows-Ntfs" && (id == 55 || id == 98)) || ((prov == "stornvme" || prov == "storahci" || prov == "iaStorAC" || prov == "iaStorA") && (id == 11 || id == 129))) tipo = "disco";
                 else if (prov == "Microsoft-Windows-Resource-Exhaustion-Detector" && id == 2004) tipo = "memoria";
                 else if (prov == "Microsoft-Windows-Kernel-Processor-Power" && id == 37) tipo = "cpu";
                 else if ((prov == "Application Error" && id == 1000) || (prov == "Application Hang" && id == 1002)) tipo = "app";
                 if (tipo == null) continue;
 
+                Nivel nv = NivelDe(e, tipo);
+                int caidas = 0;
+                if (tipo == "red") { caidas = CaidasRed(caidasRed, ref ultimoRed, e.TimeCreated ?? DateTime.Now); if (caidas >= RedRojoCaidas) nv = Nivel.Rojo; }
+                if (!Avisos.Activo("err_" + tipo, nv)) continue;   // Ajustes > Avisos (err_pantallazo, err_red, err_app...)
                 clave = tipo;
+                // Un error de hardware corregido y uno fatal (o un reintento de disco y un sector dañado) no se mezclan:
+                // el texto sale del primer evento del grupo y diria "lo corrigio solo" aunque despues venga uno fatal
+                if (tipo == "hardware" || tipo == "disco") clave = tipo + "|" + nv;
                 string appNom = "";
                 if (tipo == "app") { Prop(e, 0, out appNom); clave = "app|" + appNom.ToLowerInvariant() + "|" + id; }
                 if (!grupos.TryGetValue(clave, out a))
                 {
                     a = new Aviso(); a.Tipo = tipo; a.T = e.TimeCreated ?? DateTime.Now;
                     grupos[clave] = a; orden.Add(clave);
-                    Explicar(a, e, appNom);
+                    // Si en el lote hay un 4101 (el driver se reinicio de verdad), el texto sale de ese y no del error previo de nvlddmkm/amd
+                    EventRecord ex = e;
+                    if (tipo == "video") foreach (EventRecord o in evs) if (o.ProviderName == "Display" && o.Id == 4101) { ex = o; break; }
+                    // Driver de red: el nombre del adaptador sale del evento del propio driver (el de NDIS o WLAN lo dice distinto)
+                    if (tipo == "red") foreach (EventRecord o in evs) if (DriverRed.IsMatch(o.ProviderName ?? "")) { ex = o; break; }
+                    Explicar(a, ex, appNom);
                 }
+                a.Nv = Semaforo.Peor(a.Nv, nv);
+                a.Veces = Math.Max(a.Veces, caidas);
                 if (a.Crudo.Count < 4) a.Crudo.Add(Eventos.Hora(e) + "  " + prov + " (" + id + "): " + Eventos.PrimeraLinea(e, tipo == "pantallazo" ? 400 : 140));
             }
             if (maxRec > 0) App.GuardarAjuste("errores_visto", maxRec.ToString());
@@ -174,11 +273,17 @@ namespace Xuca
                 Aviso a = grupos[k];
                 // El mismo tipo de aviso (o el mismo programa) se muestra como mucho cada 10 minutos
                 DateTime u;
-                if (ultimo.TryGetValue(k, out u) && (a.T - u).TotalMinutes < 10 && a.Tipo != "pantallazo" && a.Tipo != "apagon") continue;
+                // Los que se callan igual se cuentan: el proximo que se muestre dice "x N en la ultima hora"
+                int veces = Recientes(repes, k, a.T, 60);
+                // (el driver de red en rojo tampoco se calla: es justo cuando se repite)
+                if (ultimo.TryGetValue(k, out u) && (a.T - u).TotalMinutes < 10 && a.Tipo != "pantallazo" && a.Tipo != "apagon" && !(a.Tipo == "red" && a.Nv == Nivel.Rojo)) continue;
                 ultimo[k] = a.T;
+                if (veces > 1) a.Titulo += T("  (x " + veces + " en la última hora)", "  (x " + veces + " in the last hour)");
+                if (a.Tipo == "red" && a.Veces > 1)
+                    a.Que.Add(T("Ya van " + a.Veces + " caídas del driver en la última hora" + (a.Nv == Nivel.Rojo ? ": se repite, así que no es casualidad." : "."), "That is " + a.Veces + " driver drops in the last hour" + (a.Nv == Nivel.Rojo ? ": it keeps happening, so it is not a fluke." : ".")));
                 try { ContextoPc(a); } catch { }
                 List<string> L = new List<string>();
-                L.Add(a.Titulo + ": " + Fecha(a.T));
+                L.Add(Semaforo.Marca(a.Nv) + a.Titulo + " (" + Semaforo.Palabra(a.Nv) + "): " + Fecha(a.T));
                 L.Add("");
                 L.Add(T("QUÉ PASÓ:", "WHAT HAPPENED:"));
                 foreach (string x in a.Que) L.Add("  " + x);
@@ -240,11 +345,11 @@ namespace Xuca
                 case "video":
                     if (gpuCal)
                     {
-                        a.Pc.Add(T("→ La placa de video estaba muy caliente: es muy probable que el calor haya colgado el driver.", "→ The graphics card was very hot: heat very likely hung the driver."));
+                        a.Pc.Add(T("→ La placa de video estaba muy caliente: es un indicio fuerte de que el calor colgó el driver.", "→ The graphics card was very hot: a strong hint that heat hung the driver."));
                         a.Probar.Insert(0, T("Primero lo térmico: limpiá el polvo de la placa, fijate que sus ventiladores giren y, si el hot spot pasa al núcleo por más de 25 °C, cambiá la pasta térmica.", "Thermals first: clean the dust off the card, check its fans spin and, if the hot spot is more than 25 °C above the core, replace the thermal paste."));
                     }
                     else if (Foto.Hay(p.GpuT))
-                        a.Pc.Add(T("→ La temperatura de la placa estaba bien (" + (int)p.GpuT + " °C): no fue por calor. Lo más probable es el driver, un overclock/undervolt o la fuente.", "→ The card temperature was fine (" + (int)p.GpuT + " °C): it was not heat. Most likely the driver, an overclock/undervolt or the power supply."));
+                        a.Pc.Add(T("→ La temperatura de la placa estaba bien (" + (int)p.GpuT + " °C): no parece calor. Los sospechosos son el driver, un overclock/undervolt o la fuente.", "→ The card temperature was fine (" + (int)p.GpuT + " °C): it does not look like heat. The suspects are the driver, an overclock/undervolt or the power supply."));
                     if (Foto.Hay(p.GpuW) && p.GpuW >= 250)
                         a.Pc.Add(T("→ Estaba consumiendo " + (int)p.GpuW + " W: si la fuente es justa o vieja, un pico así puede hacer que la placa se corte.", "→ It was drawing " + (int)p.GpuW + " W: if the power supply is borderline or old, a spike like that can make the card drop out."));
                     break;
@@ -257,16 +362,16 @@ namespace Xuca
                     }
                     else if (hayTemps)
                         a.Pc.Add(T("→ Las temperaturas estaban normales justo antes: no parece ser calor.", "→ Temperatures were normal right before: it does not look like heat."));
-                    if (a.Tipo == "apagon" && !cpuCal && !gpuCal && p.Juego != "")
-                        a.Pc.Add(T("→ Estabas jugando (" + p.Juego + ")" + (Foto.Hay(p.GpuW) ? " con la placa a " + (int)p.GpuW + " W" : "") + ": un apagón de golpe jugando, sin calor, casi siempre es la fuente de poder.", "→ You were playing (" + p.Juego + ")" + (Foto.Hay(p.GpuW) ? " with the card at " + (int)p.GpuW + " W" : "") + ": a sudden shutdown while gaming, without heat, is almost always the power supply."));
+                    if (a.Tipo == "apagon" && a.Nv == Nivel.Rojo && !cpuCal && !gpuCal && p.Juego != "")   // Amarillo = con el boton o en reposo: no es la fuente
+                        a.Pc.Add(T("→ Estabas jugando (" + p.Juego + ")" + (Foto.Hay(p.GpuW) ? " con la placa a " + (int)p.GpuW + " W" : "") + ": un apagón de golpe jugando, sin calor, es un indicio de la fuente de poder (no lo confirma: probala con OCCT).", "→ You were playing (" + p.Juego + ")" + (Foto.Hay(p.GpuW) ? " with the card at " + (int)p.GpuW + " W" : "") + ": a sudden shutdown while gaming, without heat, hints at the power supply (it does not confirm it: test it with OCCT)."));
                     break;
                 case "app":
                     if (gpuCal || cpuCal) a.Pc.Add(T("→ La PC estaba muy caliente cuando se cerró: puede tener que ver.", "→ The PC was very hot when it closed: it may be related."));
-                    else if (hayTemps) a.Pc.Add(T("→ Temperaturas normales: no fue por calor.", "→ Normal temperatures: it was not heat."));
+                    else if (hayTemps) a.Pc.Add(T("→ Temperaturas normales: no parece calor.", "→ Normal temperatures: it does not look like heat."));
                     break;
                 case "cpu":
                     if (Foto.Hay(p.CpuT) && p.CpuT >= tj - 6) a.Pc.Add(T("→ Es temperatura: el procesador llegó a " + (int)p.CpuT + " °C y su límite es " + tj + " °C.", "→ It is temperature: the CPU reached " + (int)p.CpuT + " °C and its limit is " + tj + " °C."));
-                    else if (Foto.Hay(p.CpuT)) a.Pc.Add(T("→ No es temperatura (" + (int)p.CpuT + " °C): es un límite de energía (plan de energía, notebook a batería o límites de la BIOS).", "→ It is not temperature (" + (int)p.CpuT + " °C): it is a power limit (power plan, laptop on battery or BIOS limits)."));
+                    else if (Foto.Hay(p.CpuT)) a.Pc.Add(T("→ No parece temperatura (" + (int)p.CpuT + " °C): el indicio apunta a un límite de energía (plan de energía, notebook a batería o límites de la BIOS).", "→ It does not look like temperature (" + (int)p.CpuT + " °C): the hint points to a power limit (power plan, laptop on battery or BIOS limits)."));
                     break;
                 case "hardware":
                     if (cpuCal) a.Pc.Add(T("→ El procesador estaba en su límite de temperatura: el calor puede causar este tipo de errores.", "→ The CPU was at its temperature limit: heat can cause this kind of error."));
@@ -282,7 +387,11 @@ namespace Xuca
                 case "133": return new string[] { "DPC_WATCHDOG_VIOLATION", T("Un driver tardó demasiado en responder. Muy seguido es el del SSD, el de red o el de video.", "A driver took too long to respond. Very often it is the SSD, network or video driver.") };
                 case "1A": return new string[] { "MEMORY_MANAGEMENT", T("Problema con la memoria RAM. Suele ser el perfil EXPO/XMP o un módulo de RAM con fallas.", "Problem with the RAM. It is usually the EXPO/XMP profile or a faulty RAM stick.") };
                 case "124": return new string[] { "WHEA_UNCORRECTABLE_ERROR", T("Error de hardware: procesador, RAM o placa madre. Muy común con overclock, undervolt (Curve Optimizer) o EXPO/XMP inestables.", "Hardware error: CPU, RAM or motherboard. Very common with unstable overclock, undervolt (Curve Optimizer) or EXPO/XMP.") };
-                case "101": return new string[] { "CLOCK_WATCHDOG_TIMEOUT", T("Un núcleo del procesador dejó de responder. Casi siempre es overclock o undervolt inestable.", "A CPU core stopped responding. It is almost always unstable overclock or undervolt.") };
+                case "101": return new string[] { "CLOCK_WATCHDOG_TIMEOUT", T("Un núcleo del procesador dejó de responder. Muy seguido es overclock o undervolt inestable (o un Intel 13.ª/14.ª gen con BIOS vieja).", "A CPU core stopped responding. Very often an unstable overclock or undervolt (or a 13th/14th gen Intel with an old BIOS).") };
+                case "8E": return new string[] { "KERNEL_MODE_EXCEPTION_NOT_HANDLED", T("Un driver falló. Si se repite con distintos drivers, sospechá de la RAM o de EXPO/XMP.", "A driver failed. If it keeps happening with different drivers, suspect the RAM or EXPO/XMP.") };
+                case "24": return new string[] { "NTFS_FILE_SYSTEM", T("Error del sistema de archivos del disco. Corré \"chkdsk C: /scan\" y revisá la salud del disco.", "Drive file system error. Run \"chkdsk C: /scan\" and check the drive health.") };
+                case "13A": return new string[] { "KERNEL_MODE_HEAP_CORRUPTION", T("Un driver dañó la memoria del sistema. Actualizá los drivers (video y red primero).", "A driver corrupted system memory. Update the drivers (video and network first).") };
+                case "FC": return new string[] { "ATTEMPTED_EXECUTE_OF_NOEXECUTE_MEMORY", T("Un driver quiso ejecutar memoria protegida. Suele ser un driver viejo o la RAM.", "A driver tried to run protected memory. Usually an old driver or the RAM.") };
                 case "3B": return new string[] { "SYSTEM_SERVICE_EXCEPTION", T("Un driver hizo algo que no debía. Suele ser el de video, un antitrampas o un antivirus.", "A driver did something it should not. It is usually the video driver, an anti-cheat or an antivirus.") };
                 case "D1": return new string[] { "DRIVER_IRQL_NOT_LESS_OR_EQUAL", T("Un driver usó memoria que no debía. Muy seguido es el de red (cable o WiFi).", "A driver used memory it should not. Very often it is the network driver (cable or WiFi).") };
                 case "A": return new string[] { "IRQL_NOT_LESS_OR_EQUAL", T("Un driver o la RAM. Si pasa seguido, probá sin EXPO/XMP y actualizá los drivers.", "A driver or the RAM. If it happens often, try without EXPO/XMP and update your drivers.") };
@@ -318,8 +427,13 @@ namespace Xuca
             {
                 case "video":
                     a.Titulo = T("PANTALLA NEGRA / DRIVER DE VIDEO", "BLACK SCREEN / VIDEO DRIVER");
-                    a.Que.Add(T("El driver de la placa de video dejó de responder y Windows lo reinició.", "The graphics card driver stopped responding and Windows restarted it."));
-                    a.Que.Add(T("Por eso la pantalla se pone negra unos segundos o el juego se cierra.", "That is why the screen goes black for a few seconds or the game closes."));
+                    if (e.ProviderName == "Display")
+                    {
+                        a.Que.Add(T("El driver de la placa de video dejó de responder y Windows lo reinició.", "The graphics card driver stopped responding and Windows restarted it."));
+                        a.Que.Add(T("Por eso la pantalla se pone negra unos segundos o el juego se cierra.", "That is why the screen goes black for a few seconds or the game closes."));
+                    }
+                    else
+                        a.Que.Add(T("El driver de video anotó un error (" + e.ProviderName + " " + e.Id + "), sin que Windows lo tuviera que reiniciar: es un indicio. Si coincide con una pantalla negra, artefactos o un juego que se cerró, es esto.", "The video driver logged an error (" + e.ProviderName + " " + e.Id + ") without Windows having to restart it: a hint. If it matches a black screen, artifacts or a game that closed, this is it."));
                     a.Probar.Add(T("Si tenés overclock o undervolt en la placa de video (MSI Afterburner, etc.), sacalo.", "If you have an overclock or undervolt on the graphics card (MSI Afterburner, etc.), remove it."));
                     a.Probar.Add(T("Reinstalá el driver de video limpio: DDU y después el driver nuevo (DDU está en Apps recomendadas de Brio).", "Reinstall the video driver cleanly: DDU and then the new driver (DDU is in Brio's Recommended apps)."));
                     a.Probar.Add(T("Mirá la temperatura de la placa en la pestaña GPU mientras jugás. Si llega a 90 °C (o el hot spot a 105 °C), limpiá el polvo.", "Check the card temperature in the GPU tab while gaming. If it reaches 90 °C (or the hot spot 105 °C), clean the dust."));
@@ -328,12 +442,22 @@ namespace Xuca
                 case "pantallazo":
                     Prop(e, 0, out codigo);
                     string cod = "";
-                    Match m = Regex.Match(codigo ?? "", "0x0*([0-9a-fA-F]+)");
-                    if (m.Success) cod = m.Groups[1].Value.ToUpperInvariant();
-                    string[] info = Pantallazo(cod);
+                    bool porApagado = e.ProviderName == "Microsoft-Windows-Kernel-Power";
+                    uint bc;
+                    if (porApagado) { if (uint.TryParse(codigo, out bc)) cod = bc.ToString("X"); }   // el 41 lo trae en decimal
+                    else
+                    {
+                        Match m = Regex.Match(codigo ?? "", "0x0*([0-9a-fA-F]+)");
+                        if (m.Success) cod = m.Groups[1].Value.ToUpperInvariant();
+                    }
+                    // 0x1000007E y similares son el mismo pantallazo que 0x7E (Windows le prende un bit para avisar que trae mas datos)
+                    string codBase = cod.Length == 8 && cod.StartsWith("1000") ? cod.Substring(4).TrimStart('0') : cod;
+                    string[] info = Pantallazo(codBase);
                     a.Titulo = T("PANTALLAZO AZUL", "BLUE SCREEN");
                     a.Que.Add(T("La PC tuvo un pantallazo azul y se reinició", "The PC had a blue screen and restarted") + (cod != "" ? T(" (código ", " (code ") + "0x" + cod.PadLeft(8, '0') + (info != null ? " " + info[0] : "") + ")." : "."));
-                    if (info != null) a.Que.Add(info[1]);
+                    if (info != null) a.Que.Add(T("Lo que suele ser (indicio, no confirma la causa): ", "What it usually is (a hint, it does not confirm the cause): ") + info[1]);
+                    else if (cod != "") a.Que.Add(T("Pulso no tiene explicación para ese código: buscalo como \"bugcheck 0x" + cod + "\".", "Pulso has no explanation for that code: search for \"bugcheck 0x" + cod + "\"."));
+                    if (porApagado) a.Que.Add(T("Windows no llegó a guardar el informe del pantallazo (el código sale del evento de apagado): eso pasa cuando falla el disco o el volcado de memoria está apagado.", "Windows could not save the crash report (the code comes from the shutdown event): that happens when the drive fails or memory dumps are turned off."));
                     a.Probar.Add(T("Si tenés overclock, undervolt o EXPO/XMP, probá unos días sin eso. Si no vuelve a pasar, era eso.", "If you have overclock, undervolt or EXPO/XMP, try a few days without it. If it does not happen again, that was it."));
                     a.Probar.Add(T("Actualizá los drivers desde la página de tu placa madre (Buscar drivers de Brio) y el de video.", "Update the drivers from your motherboard page (Find drivers in Brio) and the video driver."));
                     a.Probar.Add(T("Si se repite, el archivo del pantallazo está en C:\\Windows\\Minidump: se puede abrir con WhoCrashed o BlueScreenView para ver qué driver fue.", "If it keeps happening, the crash file is in C:\\Windows\\Minidump: open it with WhoCrashed or BlueScreenView to see which driver it was."));
@@ -341,7 +465,12 @@ namespace Xuca
                 case "apagon":
                     a.Titulo = T("APAGÓN / REINICIO DE GOLPE", "SUDDEN SHUTDOWN / RESTART");
                     a.Que.Add(T("La PC se apagó o se reinició de golpe, sin pantallazo azul y sin apagarse bien.", "The PC turned off or restarted suddenly, without a blue screen and without shutting down properly."));
-                    a.Que.Add(T("Si no fue un corte de luz ni el botón, casi siempre es la fuente o la temperatura.", "If it was not a power cut or the button, it is almost always the power supply or the temperature."));
+                    if (!Prop0(e, 6))
+                        a.Que.Add(T("Windows anotó que se mantuvo apretado el botón de encendido: la apagaste a mano. Si fue porque estaba colgada, el cuelgue es lo que hay que investigar.", "Windows logged that the power button was held down: it was turned off by hand. If that was because it froze, the freeze is what to look into."));
+                    else if (!Prop0(e, 5))
+                        a.Que.Add(T("Se cortó mientras estaba en suspensión o hibernación: suele ser la batería agotada, un corte de luz o un driver que no supo despertar.", "It lost power while asleep or hibernating: usually a drained battery, a power cut or a driver that failed to wake up."));
+                    else
+                        a.Que.Add(T("Si no fue un corte de luz ni el botón, los sospechosos más comunes son la fuente y la temperatura (es un indicio, no una causa confirmada).", "If it was not a power cut or the button, the most common suspects are the power supply and the temperature (a hint, not a confirmed cause)."));
                     a.Probar.Add(T("Mirá las temperaturas en las pestañas CPU y GPU mientras jugás: que nada llegue al rojo.", "Check temperatures in the CPU and GPU tabs while gaming: nothing should reach red."));
                     a.Probar.Add(T("Si pasa con juegos pesados, la fuente puede quedarse corta. Probá con OCCT (prueba de fuente) para confirmarlo.", "If it happens with heavy games, the power supply may not be enough. Test with OCCT (power test) to confirm it."));
                     a.Probar.Add(T("Si tenés overclock o undervolt, sacalo.", "If you have overclock or undervolt, remove it."));
@@ -357,16 +486,32 @@ namespace Xuca
                     a.Probar.Add(T("Si dice Memory/Memoria: probá sin EXPO/XMP.", "If it says Memory: try without EXPO/XMP."));
                     a.Probar.Add(T("Si dice PCI Express: probá la placa de video o el SSD en otra ranura, o poné esa ranura en Gen 4 o Gen 3 en la BIOS.", "If it says PCI Express: try the graphics card or SSD in another slot, or set that slot to Gen 4 or Gen 3 in the BIOS."));
                     break;
+                case "red":
+                    // "Intel(R) Wi-Fi 6E AX210 160MHz : has determined that..." -> el nombre del adaptador
+                    Match na = Regex.Match(Eventos.PrimeraLinea(e, 200), @"^(?:Miniport\s+)?(.+?)(?:\s+:\s|,\s*\{)");
+                    string adap = na.Success ? " (" + na.Groups[1].Value.Trim() + ")" : "";
+                    a.Titulo = T("DRIVER DEL ADAPTADOR DE RED", "NETWORK ADAPTER DRIVER");
+                    a.Que.Add(T("El driver del adaptador de red" + adap + " falló y Windows lo reinició: la conexión (Wi-Fi o cable) se corta unos segundos y vuelve, y el adaptador puede aparecer como desconectado en la pestaña USB.",
+                                "The network adapter driver" + adap + " failed and Windows restarted it: the connection (Wi-Fi or cable) drops for a few seconds and comes back, and the adapter may show up as disconnected in the USB tab."));
+                    a.Que.Add(T("¿Es normal? Una vez suelta puede pasar (sobre todo al salir de la suspensión) y es un indicio, no una falla confirmada. Si se repite, no es normal: casi siempre es el driver o el ahorro de energía del adaptador, no tu internet ni el router.",
+                                "Is it normal? A single one can happen (especially when waking from sleep) and it is a hint, not a confirmed failure. If it keeps happening, it is not normal: it is usually the driver or the adapter's power saving, not your internet or the router."));
+                    a.Probar.Add(T("Actualizá el driver desde la página del fabricante de tu notebook o placa madre, o desde Intel (Intel Driver & Support Assistant) si es un Wi-Fi Intel.", "Update the driver from your laptop or motherboard maker's page, or from Intel (Intel Driver & Support Assistant) if it is an Intel Wi-Fi."));
+                    a.Probar.Add(T("Administrador de dispositivos > Adaptadores de red > tu adaptador > Propiedades > Administración de energía: destildá \"Permitir que el equipo apague este dispositivo para ahorrar energía\".", "Device Manager > Network adapters > your adapter > Properties > Power Management: untick \"Allow the computer to turn off this device to save power\"."));
+                    a.Probar.Add(T("Opciones de energía > Cambiar la configuración avanzada > Configuración del adaptador inalámbrico > Modo de ahorro de energía: Rendimiento máximo.", "Power Options > Change advanced power settings > Wireless Adapter Settings > Power Saving Mode: Maximum Performance."));
+                    a.Probar.Add(T("Fijate si pasa al suspender o reanudar la PC: si es así, es el ahorro de energía del adaptador o un driver viejo.", "Check whether it happens when the PC sleeps or wakes up: if so, it is the adapter's power saving or an old driver."));
+                    break;
                 case "disco":
                     a.Titulo = T("ERROR DEL DISCO", "DRIVE ERROR");
                     a.Que.Add(T("Windows tuvo problemas para leer o escribir en un disco. Puede causar tirones, juegos que tardan o archivos dañados.", "Windows had trouble reading or writing a drive. It can cause stutters, slow game loading or damaged files."));
+                    if (NivelDe(e, "disco") == Nivel.Amarillo)
+                        a.Que.Add(T("Fue un reintento o una demora (Windows lo resolvió): uno suelto, por ejemplo al sacar un pendrive sin expulsarlo, no es grave; si se repite, es un indicio de cable, puerto o disco.", "It was a retry or a delay (Windows handled it): a single one, for example when pulling a USB stick without ejecting it, is not serious; if it repeats, it hints at the cable, port or drive."));
                     a.Probar.Add(T("Mirá la salud del disco con CrystalDiskInfo (está en Apps recomendadas de Brio). Si no dice \"Bueno\", hacé una copia de tus archivos.", "Check the drive health with CrystalDiskInfo (in Brio's Recommended apps). If it does not say \"Good\", back up your files."));
                     a.Probar.Add(T("Si es un disco SATA, cambiá el cable de datos o el puerto de la placa madre.", "If it is a SATA drive, change the data cable or the motherboard port."));
                     a.Probar.Add(T("Si es un SSD NVMe, actualizá su firmware desde la página de la marca.", "If it is an NVMe SSD, update its firmware from the brand's page."));
                     break;
                 case "memoria":
                     a.Titulo = T("SIN MEMORIA", "OUT OF MEMORY");
-                    a.Que.Add(T("Windows se quedó sin memoria y tuvo que cerrar o frenar programas.", "Windows ran out of memory and had to close or slow down programs."));
+                    a.Que.Add(T("Windows avisó que se está quedando sin memoria virtual (RAM más archivo de paginación): los programas pueden trabarse o cerrarse.", "Windows warned it is running low on virtual memory (RAM plus page file): programs may freeze or close."));
                     foreach (string x in Eventos.Lineas(e)) if (Regex.IsMatch(x, @"\(\d+\)\s*(consumed|consumi)")) a.Que.Add("  " + x);
                     a.Probar.Add(T("Cerrá lo que no uses mientras jugás (pestañas del navegador, programas de fondo).", "Close what you do not use while gaming (browser tabs, background programs)."));
                     a.Probar.Add(T("Dejá el archivo de paginación en automático (no lo desactives).", "Leave the page file on automatic (do not disable it)."));
@@ -374,7 +519,7 @@ namespace Xuca
                     break;
                 case "cpu":
                     a.Titulo = T("PROCESADOR LIMITADO", "CPU LIMITED");
-                    a.Que.Add(T("La placa madre bajó la velocidad del procesador (por temperatura o por energía). Eso baja los FPS.", "The motherboard lowered the CPU speed (because of temperature or power). That lowers FPS."));
+                    a.Que.Add(T("El firmware (BIOS) limitó la velocidad del procesador: es un indicio de temperatura o de un límite de energía, y baja los FPS. Si pasa solo al arrancar o unos segundos, no importa.", "The firmware (BIOS) limited the CPU speed: a hint of temperature or a power limit, and it lowers FPS. If it only happens at startup or for a few seconds, it does not matter."));
                     a.Probar.Add(T("Mirá la temperatura del procesador en la pestaña CPU. Si llega al rojo, revisá el cooler y la pasta térmica.", "Check the CPU temperature in the CPU tab. If it reaches red, check the cooler and thermal paste."));
                     a.Probar.Add(T("En notebook: usala enchufada y con el plan de energía en rendimiento.", "On a laptop: keep it plugged in and on a performance power plan."));
                     break;

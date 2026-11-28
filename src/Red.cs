@@ -317,9 +317,8 @@ namespace Xuca
                     {
                         enLag = false;
                         double min = Math.Round((DateTime.Now - lagIni).TotalMinutes, 1);
-                        string t = Fecha(DateTime.Now) + T("  El ping volvió a la normalidad (" + prom + " ms) después de " + min + " min de lag.", "  Ping is back to normal (" + prom + " ms) after " + min.ToString(CultureInfo.InvariantCulture) + " min of lag.");
-                        Log(t);
-                        Agregar(t, 0);
+                        string t = Fecha(DateTime.Now) + "  " + Semaforo.Marca(Nivel.Verde) + T("El ping volvió a la normalidad (" + prom + " ms) después de " + min + " min de lag.", "Ping is back to normal (" + prom + " ms) after " + min.ToString(CultureInfo.InvariantCulture) + " min of lag.");
+                        if (Avisos.Activo("red_normal", Nivel.Verde)) { Log(t); Agregar(t, 0); }
                     }
                 }
                 // Cada ~30 s, si no hay lag, se actualiza el ping normal al router
@@ -362,11 +361,25 @@ namespace Xuca
             perdidos = lat.Count > 0 ? malos * 100 / lat.Count : 0;
         }
 
+        // Semaforo del panel de latencia (pensado para jugar online): manda el peor de los tres
+        const int PingAmarillo = 100, PingRojo = 200;     // ms, promedio de 10 s: desde ~100 ms se siente en juegos rapidos; desde 200 ms, en casi todo
+        const int JitterAmarillo = 15, JitterRojo = 40;   // ms de variacion entre pings seguidos: con mas de 15 ms los juegos ya muestran saltos
+        const int PerdidaRojo = 5;                        // %: sobre 40 pings, 1 perdido (2 %) es aviso; 2 o mas (5 %) ya se nota (teletransportes, cortes de voz)
+
+        Nivel NivelLatencia()
+        {
+            if (!Activo) return Nivel.Gris;
+            if (pingProm < 0) return perdidos > 0 ? Nivel.Rojo : Nivel.Gris;   // todo perdido = sin internet; nada medido = gris
+            if (pingProm >= PingRojo || jitter >= JitterRojo || perdidos >= PerdidaRojo) return Nivel.Rojo;
+            if (pingProm >= PingAmarillo || jitter >= JitterAmarillo || perdidos > 0) return Nivel.Amarillo;
+            return Nivel.Verde;
+        }
+
         string TextoLatencia()
         {
             if (!Activo) return T(ApagadoEs, ApagadoEn);
-            if (pingProm < 0 && pingAhora < 0) return T("Midiendo la latencia...", "Measuring latency...");
-            string r = T("Ping a internet: ", "Ping to the internet: ") + (pingAhora >= 0 ? pingAhora + " ms" : T("sin respuesta", "no answer"))
+            if (pingProm < 0 && pingAhora < 0 && perdidos == 0) return T("Midiendo la latencia...", "Measuring latency...");
+            string r = Semaforo.Marca(NivelLatencia()) + T("Ping a internet: ", "Ping to the internet: ") + (pingAhora >= 0 ? pingAhora + " ms" : T("sin respuesta", "no answer"))
                 + T("   ·   promedio (10 s): ", "   ·   average (10 s): ") + (pingProm >= 0 ? pingProm + " ms" : "—")
                 + T("   ·   variación (jitter): ", "   ·   jitter: ") + (jitter >= 0 ? jitter + " ms" : "—")
                 + (perdidos > 0 ? T("   ·   paquetes perdidos: ", "   ·   packet loss: ") + perdidos + " %" : "");
@@ -383,8 +396,14 @@ namespace Xuca
             l.Padding = new Padding((int)(12 * k), (int)(6 * k), (int)(12 * k), 0);
             l.Font = new Font("Segoe UI Semibold", 9.5f);
             System.Windows.Forms.Timer t = new System.Windows.Forms.Timer(); t.Interval = 1000;
-            t.Tick += delegate { l.Text = TextoLatencia(); };
-            l.Text = TextoLatencia();
+            MethodInvoker poner = delegate
+            {
+                l.Text = TextoLatencia();
+                Nivel n = NivelLatencia();
+                l.ForeColor = n == Nivel.Gris ? Color.Empty : Semaforo.Color(n, App.Oscuro);   // Empty: el color de texto del tema
+            };
+            t.Tick += delegate { poner(); };
+            poner();
             t.Start();
             l.Disposed += delegate { t.Stop(); t.Dispose(); };
             return l;
@@ -393,8 +412,9 @@ namespace Xuca
         // ---------- Reportes ----------
         void ReporteLag(int prom)
         {
+            if (!Avisos.Activo("red_lag", Nivel.Amarillo)) return;
             List<string> L = new List<string>();
-            L.Add("LAG: " + Fecha(DateTime.Now) + T("   el ping subió a " + prom + " ms (lo normal en esta PC es " + (int)baseP + " ms)", "   ping went up to " + prom + " ms (normal on this PC is " + (int)baseP + " ms)"));
+            L.Add(Semaforo.Marca(Nivel.Amarillo) + "LAG: " + Fecha(DateTime.Now) + T("   el ping subió a " + prom + " ms (lo normal en esta PC es " + (int)baseP + " ms)", "   ping went up to " + prom + " ms (normal on this PC is " + (int)baseP + " ms)"));
             L.Add("");
             long rx1, tx1, rx2, tx2;
             Trafico(out rx1, out tx1);
@@ -463,6 +483,7 @@ namespace Xuca
 
         void Reporte()
         {
+            if (!Avisos.Activo("red_corte", Nivel.Rojo)) return;
             double dur = Math.Round((fin - ini).TotalSeconds, 1);
             if (dur < 1) dur = 1;
             // Windows tarda un poco en anotar los eventos
@@ -477,7 +498,7 @@ namespace Xuca
             string sDur = Idioma == "en" ? dur.ToString(CultureInfo.InvariantCulture) : dur.ToString();
 
             List<string> L = new List<string>();
-            L.Add(T("CORTE: ", "DROP: ") + Fecha(ini) + T("   (duró unos " + sDur + " s)", "   (lasted about " + sDur + " s)"));
+            L.Add(Semaforo.Marca(Nivel.Rojo) + T("CORTE: ", "DROP: ") + Fecha(ini) + T("   (duró unos " + sDur + " s)", "   (lasted about " + sDur + " s)"));
             L.Add("");
             L.Add(T("QUÉ PASÓ:", "WHAT HAPPENED:"));
             if (caidas.Count > 0)

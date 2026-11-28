@@ -217,6 +217,7 @@ namespace Xuca
         public string Nombre = "", Estado = "", Detalle = "";
         public Nivel Nivel = Nivel.Gris;
         public float? Temp, EscritoGB;
+        public double? Salud;   // % estimado (solo HDD con atributos de sectores)
 
         static string T(string es, string en) { return Modulo.T(es, en); }
 
@@ -233,6 +234,14 @@ namespace Xuca
                 Dictionary<string, bool> falla = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
                 using (ManagementObjectSearcher s = new ManagementObjectSearcher(@"root\wmi", "SELECT InstanceName, PredictFailure FROM MSStorageDriver_FailurePredictStatus"))
                     foreach (ManagementObject o in s.Get()) { using (o) { if (o["InstanceName"] != null) falla[o["InstanceName"].ToString()] = o["PredictFailure"] is bool && (bool)o["PredictFailure"]; } }
+                // Umbrales del fabricante de cada atributo (para saber si el valor normalizado ya los cruzo)
+                Dictionary<string, byte[]> umbrales = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
+                try
+                {
+                    using (ManagementObjectSearcher s = new ManagementObjectSearcher(@"root\wmi", "SELECT InstanceName, VendorSpecific FROM MSStorageDriver_FailurePredictThresholds"))
+                        foreach (ManagementObject o in s.Get()) { using (o) { if (o["InstanceName"] != null && o["VendorSpecific"] is byte[]) umbrales[o["InstanceName"].ToString()] = (byte[])o["VendorSpecific"]; } }
+                }
+                catch { }
                 using (ManagementObjectSearcher s = new ManagementObjectSearcher(@"root\wmi", "SELECT InstanceName, VendorSpecific FROM MSStorageDriver_ATAPISmartData"))
                     foreach (ManagementObject o in s.Get())
                     {
@@ -245,7 +254,8 @@ namespace Xuca
                             DiscoFisico fi = fisicos.Find(delegate (DiscoFisico x) { return x.Numero == num; });
                             if (fi == null) continue;
                             bool predice; falla.TryGetValue(inst, out predice);
-                            SmartAta a = Evaluar(v, predice, fi.Tipo.StartsWith("HDD", StringComparison.Ordinal));
+                            byte[] um; umbrales.TryGetValue(inst, out um);
+                            SmartAta a = Evaluar(v, BajoUmbral(v, um), predice, fi.Tipo.StartsWith("HDD", StringComparison.Ordinal));
                             a.Nombre = fi.Nombre;
                             r.Add(a);
                         }
@@ -268,9 +278,60 @@ namespace Xuca
             return a;
         }
 
-        // Umbrales: Mal = Windows predice falla, hay sectores incorregibles (198), 100+ reasignados (5) o 10+ pendientes (197).
+        // true si algun atributo ya cruzo el umbral del fabricante (valor normalizado <= umbral, con umbral > 0).
+        // Umbrales: 2 bytes de version y 30 entradas de 12 bytes (id, umbral, ...), en el mismo orden que los atributos.
+        public static bool BajoUmbral(byte[] v, byte[] um)
+        {
+            if (v == null || um == null) return false;
+            Dictionary<int, int> u = new Dictionary<int, int>();
+            for (int p = 2; p + 12 <= um.Length; p += 12) if (um[p] != 0) u[um[p]] = um[p + 1];
+            for (int p = 2; p + 12 <= v.Length; p += 12)
+            {
+                int id = v[p], thr; if (id == 0 || !u.TryGetValue(id, out thr) || thr == 0) continue;
+                if (v[p + 3] != 0 && v[p + 3] <= thr) return true;   // 0 = el disco no usa ese atributo
+            }
+            return false;
+        }
+
+        // ---------- Salud ESTIMADA de un disco rigido (no es un dato del fabricante: un HDD no tiene % de vida) ----------
+        // Criterio parecido al de CrystalDiskInfo / Hard Disk Sentinel: arranca en 100 y cada problema SMART resta, mas cuanto
+        // mas grave. El primer sector reasignado ya baja a 90 o menos, uno pendiente a 80, uno incorregible a 70, y cada sector
+        // mas resta otro poco. Si Windows predice falla o un atributo cruzo el umbral del fabricante, queda en 10 o menos.
+        // Los errores CRC (199) no cuentan: son el cable o el puerto SATA, no el disco (se avisan aparte).
+        const double PenReasignadoBase = 10, PenReasignado = 0.5;     // 5: sectores reasignados (ya reemplazados por reserva)
+        const double PenPendienteBase = 20, PenPendiente = 3;         // 197: sectores inestables, todavia sin reemplazar
+        const double PenIncorregibleBase = 30, PenIncorregible = 5;   // 198: sectores que no se pudieron leer (datos perdidos)
+        const double PenReportado = 1, PenReportadoBase = 5;          // 187: errores que el disco no pudo corregir
+        const double PenEventoReasig = 0.25;                          // 196: eventos de reasignacion (acompaña a 5)
+        const double PenTimeout = 0.5, PenTimeoutMax = 10;            // 188: comandos que expiraron (suele ser fuente o cable)
+        const double PenArranqueBase = 10, PenArranque = 2;           // 10: reintentos de arranque del motor (mecanica)
+        const double PenSectoresMax = 70;                             // un solo tipo de sector malo lleva como mucho a 30 % (rojo); sumados, a 0
+        public const double SaludVerde = 90, SaludRojo = 50;          // >= 90 bien; <= 50 rojo (riesgo real de perder datos)
+        const double SaludFalla = 10;                                 // tope si Windows predice falla o se cruzo un umbral
+        public const long CrcAlto = 50;                               // 199 desde aca: cambiá el cable SATA
+
+        // null = no hay atributos de sectores (5, 197 ni 198): sin numero, para no inventarlo
+        public static double? SaludHdd(Dictionary<int, long> a, bool predice, bool bajoUmbral)
+        {
+            if (a == null || !(a.ContainsKey(5) || a.ContainsKey(197) || a.ContainsKey(198))) return null;
+            long rea = Cuenta(a, 5), pen = Cuenta(a, 197), inc = Cuenta(a, 198), rep = Cuenta(a, 187), ev = Cuenta(a, 196), arr = Cuenta(a, 10);
+            long tmo = Cuenta(a, 188) & 0xFFFF;   // Seagate junta tres contadores de 16 bits: se usa el bajo
+            double s = 100;
+            if (rea > 0) s -= Math.Min(PenSectoresMax, PenReasignadoBase + rea * PenReasignado);
+            if (pen > 0) s -= Math.Min(PenSectoresMax, PenPendienteBase + pen * PenPendiente);
+            if (inc > 0) s -= Math.Min(PenSectoresMax, PenIncorregibleBase + inc * PenIncorregible);
+            if (rep > 0) s -= PenReportadoBase + rep * PenReportado;
+            if (arr > 0) s -= PenArranqueBase + arr * PenArranque;
+            s -= ev * PenEventoReasig + Math.Min(PenTimeoutMax, tmo * PenTimeout);
+            if (predice || bajoUmbral) s = Math.Min(s, SaludFalla);
+            return Math.Max(0, Math.Min(100, s));
+        }
+        public static Nivel NivelSalud(double s) { return s >= SaludVerde ? Nivel.Verde : s > SaludRojo ? Nivel.Amarillo : Nivel.Rojo; }
+
+        // Sin % estimado (SSD SATA sin % de vida, o sin atributos de sectores), el estado de antes:
+        // Mal = Windows predice falla, hay sectores incorregibles (198), 100+ reasignados (5) o 10+ pendientes (197).
         // Atencion = algun reasignado, pendiente, evento de reasignacion (196), reintento de arranque (10) o error CRC (199, casi siempre el cable).
-        public static SmartAta Evaluar(byte[] v, bool predice, bool hdd)
+        public static SmartAta Evaluar(byte[] v, bool bajoUmbral, bool predice, bool hdd)
         {
             Dictionary<int, long> a = Atributos(v);
             SmartAta s = new SmartAta();
@@ -280,12 +341,20 @@ namespace Xuca
             s.Nivel = mal ? Nivel.Rojo : atencion ? Nivel.Amarillo : Nivel.Verde;
             s.Estado = mal ? T("Mal", "Bad") : atencion ? T("Atención", "Warning") : T("Sano", "Healthy");
             if (hdd && !mal && !atencion) s.Estado += " (HDD)";
+            s.Salud = hdd ? SaludHdd(a, predice, bajoUmbral) : null;
+            if (s.Salud.HasValue)
+            {
+                s.Nivel = NivelSalud(s.Salud.Value);
+                s.Estado = T("Salud ", "Health ") + ((int)Math.Floor(s.Salud.Value)) + T(" % (estimada)", " % (estimated)");   // "Salud", no "vida": un HDD mide daño, no desgaste
+            }
             List<string> d = new List<string>();
             if (predice) d.Add(T("Windows predice una falla", "Windows predicts a failure"));
             if (a.ContainsKey(5)) d.Add(rea + T(" reasignados", " reallocated"));
             if (a.ContainsKey(197)) d.Add(pen + T(" pendientes", " pending"));
             if (a.ContainsKey(198)) d.Add(inc + T(" incorregibles", " uncorrectable"));
-            if (a.ContainsKey(199)) d.Add(crc + T(" errores CRC", " CRC errors"));
+            if (a.ContainsKey(199)) d.Add(crc + T(" errores CRC", " CRC errors") + (crc >= CrcAlto ? T(" (muchos: cambiá el cable SATA o el puerto, no es el disco)", " (many: replace the SATA cable or port, it is not the drive)") : ""));
+            if (Cuenta(a, 187) > 0) d.Add(Cuenta(a, 187) + T(" errores incorregibles reportados", " reported uncorrectable errors"));
+            if (bajoUmbral) d.Add(T("un atributo cruzó el umbral del fabricante", "an attribute crossed the maker's threshold"));
             if (ev > 0) d.Add(ev + T(" eventos de reasignación", " reallocation events"));
             if (arr > 0) d.Add(arr + T(" reintentos de arranque", " spin-up retries"));
             s.Detalle = string.Join(", ", d.ToArray());

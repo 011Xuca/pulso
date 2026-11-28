@@ -31,6 +31,8 @@ namespace Xuca
         readonly List<Ev> lote = new List<Ev>();
         readonly object cerrojoProc = new object();
         readonly Dictionary<string, DateTime> salidas = new Dictionary<string, DateTime>();
+        readonly Dictionary<string, List<DateTime>> rebotesPor = new Dictionary<string, List<DateTime>>();
+        const int RebotesMin = 10, RebotesRojo = 3;   // 3 rebotes del mismo aparato en 10 minutos ya no es casualidad: rojo
 
         protected override void Empezar()
         {
@@ -207,28 +209,21 @@ namespace Xuca
             }
             if (orden.Count == 0) return;
 
+            // Errores y avisos de Windows desde 10 s antes (se leen primero: una falla del driver de red cambia el nivel)
+            List<EventRecord> ev = Eventos.Leer("System", ini.AddSeconds(-10), 20, true);
+            if (ev.Count > 8) { for (int i = 0; i < ev.Count - 8; i++) ev[i].Dispose(); ev.RemoveRange(0, ev.Count - 8); }
+            bool redCaida = ev.Exists(MonitorErrores.EsDriverRed);
+
             List<string> L = new List<string>();
             int desc = 0;
             string sinNombre = T("(sin nombre)", "(no name)");
             foreach (string k in orden)
             {
                 Grupo g = grupos[k];
-                // El nombre del aparato: primero la parte "USB\VID..." sin MI_ (el aparato entero), si no la primera
-                string princ = null;
-                foreach (string i in g.Ids) if (Regex.IsMatch(i, @"^USB\\VID_[0-9A-F]{4}&PID_[0-9A-F]{4}\\", RegexOptions.IgnoreCase)) { princ = i; break; }
-                if (princ == null) princ = g.Ids[0];
-                Datos d = Leer(princ);
-                List<string> nombres = new List<string>();
-                foreach (string i in g.Ids)
-                {
-                    Datos x = i == princ ? d : Leer(i);
-                    if (x.Nombre != sinNombre && !nombres.Contains(x.Nombre)) nombres.Add(x.Nombre);
-                }
-
                 bool volvio = false;
                 string que;
-                if (g.Sale && g.Entra) { que = T("SE DESCONECTÓ Y VOLVIÓ A CONECTAR", "DISCONNECTED AND RECONNECTED"); volvio = true; desc++; }
-                else if (g.Sale) { que = T("SE DESCONECTÓ", "DISCONNECTED"); desc++; salidas[k] = ini; }
+                if (g.Sale && g.Entra) { que = T("SE DESCONECTÓ Y VOLVIÓ A CONECTAR", "DISCONNECTED AND RECONNECTED"); volvio = true; }
+                else if (g.Sale) { que = T("SE DESCONECTÓ", "DISCONNECTED"); salidas[k] = ini; }
                 else
                 {
                     que = T("SE CONECTÓ", "CONNECTED");
@@ -241,21 +236,41 @@ namespace Xuca
                     }
                 }
 
+                // Se fue y volvio solo (en el mismo lote o en 30 s) = posible falso contacto, cable o puerto: aviso.
+                // Conectar es normal; desconectar solo puede ser a mano: informativo (salvo que el driver de red haya fallado justo ahi).
+                Nivel nv = volvio || (g.Sale && redCaida) ? Nivel.Amarillo : g.Sale ? Nivel.Gris : Nivel.Verde;
+                // El mismo aparato rebotando seguido: RebotesRojo o mas en RebotesMin = indicio fuerte de puerto o cable flojo
+                int rebotes = volvio ? Recientes(rebotesPor, k, ini, RebotesMin) : 0;
+                if (rebotes >= RebotesRojo) nv = Nivel.Rojo;
+                if (!Avisos.Activo(volvio ? "usb_rebote" : g.Sale ? "usb_desconecta" : "usb_conecta", nv)) continue;   // Ajustes > Avisos
+                if (g.Sale) desc++;
+
+                // El nombre del aparato: primero la parte "USB\VID..." sin MI_ (el aparato entero), si no la primera
+                string princ = null;
+                foreach (string i in g.Ids) if (Regex.IsMatch(i, @"^USB\\VID_[0-9A-F]{4}&PID_[0-9A-F]{4}\\", RegexOptions.IgnoreCase)) { princ = i; break; }
+                if (princ == null) princ = g.Ids[0];
+                Datos d = Leer(princ);
+                List<string> nombres = new List<string>();
+                foreach (string i in g.Ids)
+                {
+                    Datos x = i == princ ? d : Leer(i);
+                    if (x.Nombre != sinNombre && !nombres.Contains(x.Nombre)) nombres.Add(x.Nombre);
+                }
                 string titulo = d.Nombre;
                 if (d.Producto != "" && d.Producto != d.Nombre) titulo += "  (\"" + d.Producto + "\")";
-                L.Add(Fecha(ini) + "  " + que);
+                L.Add(Fecha(ini) + "  " + Semaforo.Marca(nv) + que);
                 L.Add(T("  Aparato: ", "  Device:  ") + titulo);
                 if (d.Clase != "") L.Add(T("  Tipo:    ", "  Type:    ") + d.Clase);
                 if (k.StartsWith("VID_")) L.Add("  Ids:     " + k);
                 if (nombres.Count > 1) L.Add(T("  Partes:  ", "  Parts:   ") + string.Join(", ", nombres.GetRange(0, Math.Min(6, nombres.Count)).ToArray()));
+                if (rebotes >= 2) L.Add("  -> " + T("Ya van " + rebotes + " desconexiones y vueltas de este aparato en " + RebotesMin + " minutos" + (rebotes >= RebotesRojo ? ": no es casualidad, probá otro puerto (mejor uno de atrás, directo en la placa) u otro cable." : "."),
+                                                    "That is " + rebotes + " disconnects and reconnects of this device in " + RebotesMin + " minutes" + (rebotes >= RebotesRojo ? ": not a fluke, try another port (ideally a rear one, straight on the motherboard) or another cable." : ".")));
                 foreach (string p in Pista(g.Ids, volvio)) L.Add("  -> " + p);
                 L.Add(T("  Id completo: ", "  Full id: ") + princ);
                 L.Add("");
             }
 
-            // Errores y avisos de Windows desde 10 s antes
-            List<EventRecord> ev = Eventos.Leer("System", ini.AddSeconds(-10), 20, true);
-            if (ev.Count > 8) ev.RemoveRange(0, ev.Count - 8);
+            if (L.Count == 0) { foreach (EventRecord e in ev) e.Dispose(); return; }   // todo lo de este lote esta apagado en Avisos
             if (ev.Count > 0)
             {
                 L.Add(T("Errores o avisos de Windows en ese momento:", "Windows errors or warnings at that moment:"));
@@ -264,6 +279,9 @@ namespace Xuca
                     L.Add("  " + Eventos.Hora(e) + "  " + e.ProviderName + " (" + e.Id + "): " + Eventos.PrimeraLinea(e, 120));
                     e.Dispose();
                 }
+                // Lo mismo que explica la pestaña Errores (MonitorErrores.EsDriverRed), en corto: que no parezca un cable flojo
+                if (redCaida) L.Add("  -> " + T("Coincide con una falla del driver del adaptador de red (indicio): el adaptador se cayó y Windows lo reinició. No es el USB: actualizá ese driver y apagá su ahorro de energía (detalle en la pestaña Errores).",
+                                                "It matches a network adapter driver failure (a hint): the adapter dropped and Windows restarted it. It is not USB: update that driver and turn off its power saving (details in the Errors tab)."));
             }
 
             foreach (string x in L) Log(x);
