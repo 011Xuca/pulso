@@ -111,6 +111,8 @@ Restricted capabilities:
 The app does not install or bundle any kernel driver. The sensor library can use PawnIO (a free, signed, open source third-party driver) if the user installed it on their own; the app only shows a link/winget command and never downloads or installs it.
 
 Network: ICMP pings to 1.1.1.1, 8.8.8.8 and the user's default gateway to measure latency. The self-update code is disabled when the app runs packaged (the Store updates it), so there is no other network traffic. Data stays local in Documents\Pulso. Privacy policy: https://github.com/011Xuca/pulso/blob/main/PRIVACY.md
+
+Donations: the main window has a button that opens the developer's Ko-fi page in the user's browser for voluntary support. It sells nothing in the app, unlocks no features and the app has no in-app purchases.
 ```
 
 ## Capturas de pantalla
