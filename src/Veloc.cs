@@ -19,6 +19,7 @@ namespace Xuca
         public long Bytes;                                       // lo que gasto la prueba (bajada + subida)
         public string Ip, Ciudad, Region, Pais, Proveedor;
         public volatile bool Fallo, Listo;                       // Listo = termino (bien o mal); si se cancelo, queda en false
+        public bool BajaLimitada, SubeLimitada;                  // el servidor limito esa fase (429): no se pudo medir
         public DateTime Cuando;
     }
 
@@ -29,7 +30,15 @@ namespace Xuca
         static readonly string[] Ubicadores = { "https://ipwho.is/", "https://ipapi.co/json/" };
         internal const int SegBaja = 8, SegSube = 6;   // segundos de cada fase (la ventana los usa para el grafico)
 
-        class Fase { public long Bytes; public volatile bool Fin; }
+        // Limitado = el servidor contesto 429 (muchas pruebas seguidas desde la misma IP): se corta esa fase y se avisa, no se muestra un 0
+        class Fase { public long Bytes; public volatile bool Fin, Limitado; }
+
+        static bool EsLimite(Exception e)
+        {
+            WebException w = e as WebException;
+            HttpWebResponse h = w != null ? w.Response as HttpWebResponse : null;
+            return h != null && (int)h.StatusCode == 429;
+        }
 
         static HttpWebRequest Pedir(string url, string metodo, int ms)
         {
@@ -52,14 +61,14 @@ namespace Xuca
                 if (cancelar()) return;
                 Ubicar(r);
                 if (cancelar()) return;
-                double pico; long b;
+                double pico; long b; bool lim;
                 avance(1, 0);
-                r.BajaProm = Correr(Bajar, 4, SegBaja, delegate (double v) { avance(1, v); }, cancelar, out pico, out b);
-                r.BajaPico = pico; r.Bytes += b;
+                r.BajaProm = Correr(Bajar, 4, SegBaja, delegate (double v) { avance(1, v); }, cancelar, out pico, out b, out lim);
+                r.BajaPico = pico; r.Bytes += b; r.BajaLimitada = lim;
                 if (cancelar()) return;
                 avance(2, 0);
-                r.SubeProm = Correr(Subir, 3, SegSube, delegate (double v) { avance(2, v); }, cancelar, out pico, out b);
-                r.SubePico = pico; r.Bytes += b;
+                r.SubeProm = Correr(Subir, 3, SegSube, delegate (double v) { avance(2, v); }, cancelar, out pico, out b, out lim);
+                r.SubePico = pico; r.Bytes += b; r.SubeLimitada = lim;
                 if (cancelar()) return;
                 r.Fallo = r.BajaProm <= 0 && r.SubeProm <= 0;
                 r.Listo = true;
@@ -118,7 +127,7 @@ namespace Xuca
         }
 
         // Corre varios hilos durante "seg" segundos y mide cada 250 ms. Devuelve el promedio (Mbps); pico = el mejor segundo seguido.
-        static double Correr(ParameterizedThreadStart trabajo, int hilos, int seg, Action<double> avance, Func<bool> cancelar, out double pico, out long bytes)
+        static double Correr(ParameterizedThreadStart trabajo, int hilos, int seg, Action<double> avance, Func<bool> cancelar, out double pico, out long bytes, out bool limitado)
         {
             Fase f = new Fase();
             List<Thread> hs = new List<Thread>();
@@ -129,7 +138,7 @@ namespace Xuca
             List<long> ts = new List<long>(), bs = new List<long>();
             System.Diagnostics.Stopwatch sw = System.Diagnostics.Stopwatch.StartNew();
             pico = 0;
-            while (sw.ElapsedMilliseconds < seg * 1000 && !cancelar())
+            while (sw.ElapsedMilliseconds < seg * 1000 && !cancelar() && !(f.Limitado && Interlocked.Read(ref f.Bytes) == 0))
             {
                 Thread.Sleep(250);
                 long ms = sw.ElapsedMilliseconds, b = Interlocked.Read(ref f.Bytes);
@@ -149,6 +158,7 @@ namespace Xuca
             f.Fin = true;
             foreach (Thread t in hs) t.Join(3000);
             bytes = Interlocked.Read(ref f.Bytes);
+            limitado = f.Limitado && bytes == 0;
             return dur > 0 ? total * 8.0 / dur / 1000000 : 0;
         }
 
@@ -170,7 +180,11 @@ namespace Xuca
                         q.Abort();   // cortar lo que falte, si no el cierre intenta leerlo todo
                     }
                 }
-                catch { if (!f.Fin) Thread.Sleep(300); }
+                catch (Exception e)
+                {
+                    if (EsLimite(e)) { f.Limitado = true; return; }
+                    if (!f.Fin) Thread.Sleep(300);
+                }
             }
         }
 
@@ -202,7 +216,11 @@ namespace Xuca
                     }
                     using (q.GetResponse()) { }
                 }
-                catch { if (!f.Fin) Thread.Sleep(300); }
+                catch (Exception e)
+                {
+                    if (EsLimite(e)) { f.Limitado = true; return; }
+                    if (!f.Fin) Thread.Sleep(300);
+                }
             }
         }
     }
