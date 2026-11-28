@@ -50,9 +50,7 @@ namespace Xuca
         readonly Ping p4 = new Ping();
         volatile int routerAhora = -1, routerProm = -1;
         volatile bool pingREnCurso;
-        // Prueba de velocidad (boton de la pestana): corre en un hilo aparte, el resultado solo se muestra, no se guarda
-        volatile bool veloCorre;
-        volatile int veloFase = -1, veloMbps;
+        // Ultima prueba de velocidad (se hace en su propia ventana); solo queda en memoria, no se guarda
         volatile ResVeloc veloRes;
         // Consumo de datos: bytes por dia (medidos mientras Pulso esta abierto), en Documentos\Pulso\consumo_red.txt
         readonly Dictionary<string, long> usoDias = new Dictionary<string, long>();
@@ -333,28 +331,17 @@ namespace Xuca
         }
 
         // ---------- Prueba de velocidad (boton) ----------
-        void IniciarVeloc()
+        void AbrirVeloc(Control desde)
         {
-            if (veloCorre) return;
-            veloCorre = true; veloRes = null; veloFase = 0; veloMbps = 0;
-            Thread th = new Thread(delegate ()
+            using (VelocForm f = new VelocForm(Idioma == "en"))
             {
-                ResVeloc r = null;
-                try { r = Veloc.Medir(delegate (int fase, double mbps) { veloFase = fase; veloMbps = (int)Math.Round(mbps); }); } catch { }
-                veloRes = r;
-                veloCorre = false;
-            });
-            th.IsBackground = true;
-            th.Start();
+                f.ShowDialog(desde.FindForm());
+                if (f.Resultado != null) veloRes = f.Resultado;
+            }
         }
 
         string TextoVeloc()
         {
-            if (veloCorre)
-            {
-                if (veloFase == 0) return T("Buscando desde dónde sale tu internet...", "Finding where your internet comes from...");
-                return (veloFase == 1 ? T("Midiendo la bajada: ", "Measuring download: ") : T("Midiendo la subida: ", "Measuring upload: ")) + veloMbps + " Mbps...";
-            }
             ResVeloc r = veloRes;
             if (r == null) return T("Mide la velocidad máxima de tu conexión y desde dónde sale (gasta datos: pueden ser cientos de MB). Solo lo ves vos: el resultado no se guarda.",
                 "Measures the top speed of your connection and where it comes from (uses data: it can be hundreds of MB). Only you see it: the result is not saved.");
@@ -779,7 +766,7 @@ namespace Xuca
             fb.Padding = new Padding(0, (int)(3 * k), 0, 0);
             Button bv = MonitorSesion.Boton(fb, k);
             bv.Text = T("Probar velocidad", "Test speed");
-            bv.Click += delegate { IniciarVeloc(); };
+            bv.Click += delegate { AbrirVeloc(bv); };
             fv.Controls.Add(lv); fv.Controls.Add(fb);   // el de la izquierda va ultimo
             Panel p = new Panel();
             p.Height = lat.Height + l2.Height + l3.Height + ld.Height + l4.Height + fv.Height;
@@ -814,7 +801,6 @@ namespace Xuca
                 ld.Text = TextoDatos(lim, out ndat);
                 ld.ForeColor = ndat == Nivel.Gris ? Color.Empty : Semaforo.Color(ndat, App.Oscuro);
                 lv.Text = TextoVeloc();
-                bv.Enabled = !veloCorre;
             };
             t.Tick += delegate { poner(); };
             poner();

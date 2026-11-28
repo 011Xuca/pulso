@@ -7,7 +7,7 @@ Everything that changed in each version of **Pulso**. The newest is on top. (Spa
 ### New
 - **Real data in Network**: under the ping you now see the connection (wired or Wi-Fi, adapter, link speed and, on Wi-Fi, signal, type and channel), live traffic (download and upload), your IP, the router with its ping and the DNS servers.
 - **Network diagnosis**: it compares the router with the internet and tells you where the problem is: your network (Wi-Fi, cable or router), your provider, or the network adapter if it drops packets.
-- **Test speed**: a button measures download and upload (with the peak) and tells you which city and provider your internet comes from. Only you see it: it is not saved. It uses data and only then connects to speed.cloudflare.com and ipinfo.io.
+- **Test speed**: a button opens a speedometer screen that measures ping, download and upload (with the peak) and tells you which city and provider your internet comes from. Only you see it: it is not saved. It uses data and only then connects to speed.cloudflare.com and ipwho.is (or ipapi.co).
 - **Data usage and monthly limit**: Pulso counts what you use per day and per month (while it is open). If you pick a cap in Settings → Monthly data limit (500 MB to 1 TB), it warns you at 80 % and 100 %.
 - **Traffic light on every alert**: each alert carries a mark and a color: ● OK, ▲ warning or possible failure, ■ failure, ○ info. It shows in Errors, Session, Network, USB, Performance and hardware, with good contrast in light and dark themes.
 - **Settings → Alerts…**: choose what Pulso alerts you about (per tab) and from which level: everything, warnings and failures, or failures only. What you turn off is not recorded or counted. Everything is on by default.
