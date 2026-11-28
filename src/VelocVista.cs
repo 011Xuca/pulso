@@ -1,7 +1,10 @@
-// Ventana de la prueba de velocidad: velocimetro con aguja, ping / bajada / subida arriba y, abajo, desde donde sale tu internet.
-// Siempre oscura (como un velocimetro). Corre la medicion de Veloc.cs en un hilo y se redibuja con un timer; el hilo solo toca
-// campos, nunca controles.
+// Ventana de la prueba de velocidad: un "pulso" en vivo. Arriba, ping / bajada / subida en tarjetas; en el medio, la curva de la
+// velocidad segundo a segundo (bajada y despues subida, con el pico marcado); abajo, desde donde sale tu internet.
+// Usa los colores y el tema (claro u oscuro) de Pulso. Corre la medicion de Veloc.cs en un hilo y se redibuja con un timer;
+// el hilo solo toca campos, nunca controles.
 using System;
+using System.Collections.Generic;
+using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Text;
@@ -12,54 +15,69 @@ namespace Xuca
 {
     internal class VelocForm : Form
     {
-        static readonly Color Fondo = Color.FromArgb(10, 11, 28), Pista = Color.FromArgb(26, 30, 62), Tenue = Color.FromArgb(112, 118, 148),
-            Claro = Color.FromArgb(235, 238, 250), Cian = Color.FromArgb(70, 224, 255), Verde = Color.FromArgb(120, 255, 140), Rojo = Color.FromArgb(255, 110, 110);
-        // La escala no es lineal (como en los velocimetros de internet): se ve bien tanto con 20 Mbps como con 500; si pasa de 480, se cambia a la de gigabit
-        static readonly double[] EscalaA = { 0, 2, 5, 10, 20, 50, 150, 300, 500 };
-        static readonly double[] EscalaB = { 0, 10, 50, 100, 250, 500, 750, 1000, 2000 };
+        struct Muestra { public int Fase; public double T, V; }   // T = segundos desde que empezo esa fase
 
         readonly bool en;
         readonly float k = 1;
+        // Mismos colores que la ventana principal de Pulso
+        readonly Color fondo, tarj, linea, texto, gris, acento, azul, alerta;
+
         readonly object cv = new object();
-        int fase;            // 0 ping y ubicacion, 1 bajada, 2 subida, 3 termino
-        double vivo, aguja;  // velocidad del ultimo segundo / la que muestra la aguja (suavizada)
+        int fase;                            // 0 ping y ubicacion, 1 bajada, 2 subida, 3 termino
+        double vivo, mostrado, ymax = 50;    // velocidad del ultimo segundo / la que se muestra (suavizada) / tope del grafico (suavizado)
+        readonly List<Muestra> muestras = new List<Muestra>();
+        readonly double[] inicio = new double[3];
+        Stopwatch reloj = Stopwatch.StartNew();
         volatile bool cancelar;
         ResVeloc r = new ResVeloc();
-        double[] escala = EscalaA;
         readonly System.Windows.Forms.Timer t = new System.Windows.Forms.Timer();
         readonly Button bRepetir = new Button(), bCerrar = new Button();
-        readonly Font fValor = new Font("Segoe UI Light", 24f), fGrande = new Font("Segoe UI Light", 36f), fEtiqueta = new Font("Segoe UI Semibold", 10.5f),
-            fUnidad = new Font("Segoe UI", 10f), fFila = new Font("Segoe UI", 12f), fFila2 = new Font("Segoe UI", 9.5f), fAviso = new Font("Segoe UI Semibold", 12f);
-        static readonly StringFormat Centro = new StringFormat { Alignment = StringAlignment.Center };
+        readonly Font fEtiqueta = new Font("Segoe UI Semibold", 8.5f), fValor = new Font("Segoe UI Light", 25f), fGrande = new Font("Segoe UI Light", 34f),
+            fUnidad = new Font("Segoe UI", 9.5f), fPeq = new Font("Segoe UI", 8.5f), fFila = new Font("Segoe UI Semibold", 11f), fAviso = new Font("Segoe UI Semibold", 12f);
+        static readonly StringFormat Der = new StringFormat { Alignment = StringAlignment.Far }, Cen = new StringFormat { Alignment = StringAlignment.Center };
+        static readonly double[] Topes = { 10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000 };
 
         // El resultado si la prueba llego al final (para dejarlo en la pestana Red); null si se cerro antes
         public ResVeloc Resultado { get { return r.Listo ? r : null; } }
 
         string T(string es, string ing) { return en ? ing : es; }
 
-        public VelocForm(bool ingles)
+        public VelocForm(bool ingles, bool oscuro)
         {
             en = ingles;
             try { k = DeviceDpi / 96f; } catch { }
+            fondo = oscuro ? Color.FromArgb(20, 22, 27) : Color.FromArgb(243, 244, 246);
+            tarj = oscuro ? Color.FromArgb(28, 32, 39) : Color.White;
+            linea = oscuro ? Color.FromArgb(46, 52, 64) : Color.FromArgb(209, 213, 219);
+            texto = oscuro ? Color.White : Color.FromArgb(17, 24, 39);
+            gris = oscuro ? Color.FromArgb(150, 160, 175) : Color.FromArgb(107, 114, 128);
+            acento = oscuro ? Color.FromArgb(74, 222, 128) : Color.FromArgb(21, 128, 61);
+            azul = oscuro ? Color.FromArgb(56, 189, 248) : Color.FromArgb(2, 132, 199);
+            alerta = oscuro ? Color.FromArgb(248, 113, 113) : Color.FromArgb(185, 28, 28);
+
             Text = T("Prueba de velocidad", "Speed test");
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false; MinimizeBox = false; ShowInTaskbar = false;
             StartPosition = FormStartPosition.CenterParent;
-            BackColor = Fondo;
+            BackColor = fondo;
             DoubleBuffered = true;
-            ClientSize = new Size((int)(440 * k), (int)(660 * k));
+            ClientSize = new Size((int)(480 * k), (int)(626 * k));
 
             bRepetir.Text = T("Repetir", "Repeat"); bCerrar.Text = T("Cerrar", "Close");
             foreach (Button b in new Button[] { bRepetir, bCerrar })
             {
-                b.FlatStyle = FlatStyle.Flat; b.BackColor = Pista; b.ForeColor = Claro; b.Cursor = Cursors.Hand;
-                b.FlatAppearance.BorderColor = Color.FromArgb(70, 78, 120);
-                b.Font = new Font("Segoe UI", 10f);
-                b.Size = new Size((int)(120 * k), (int)(36 * k));
-                b.Top = (int)(606 * k);
+                b.FlatStyle = FlatStyle.Flat; b.Cursor = Cursors.Hand;
+                b.Font = new Font("Segoe UI Semibold", 9.5f);
+                b.Size = new Size((int)(112 * k), (int)(36 * k));
+                b.Top = (int)(570 * k);
                 Controls.Add(b);
             }
-            bRepetir.Left = (int)(90 * k); bCerrar.Left = (int)(230 * k);
+            bRepetir.BackColor = acento; bRepetir.ForeColor = oscuro ? Color.FromArgb(10, 30, 18) : Color.White;
+            bRepetir.FlatAppearance.BorderSize = 0;
+            bCerrar.BackColor = tarj; bCerrar.ForeColor = texto;
+            bCerrar.FlatAppearance.BorderColor = linea;
+            bCerrar.FlatAppearance.MouseOverBackColor = oscuro ? Color.FromArgb(32, 46, 40) : Color.FromArgb(236, 247, 240);
+            bCerrar.Left = (int)((480 - 16 - 112) * k); bRepetir.Left = (int)((480 - 16 - 112 - 8 - 112) * k);
             bRepetir.Visible = false;
             bRepetir.Click += delegate { Empezar(); };
             bCerrar.Click += delegate { Close(); };
@@ -76,7 +94,7 @@ namespace Xuca
             if (disposing)
             {
                 t.Dispose();
-                foreach (Font f in new Font[] { fValor, fGrande, fEtiqueta, fUnidad, fFila, fFila2, fAviso }) f.Dispose();
+                foreach (Font f in new Font[] { fEtiqueta, fValor, fGrande, fUnidad, fPeq, fFila, fAviso }) f.Dispose();
             }
             base.Dispose(disposing);
         }
@@ -85,13 +103,26 @@ namespace Xuca
         {
             ResVeloc mio = new ResVeloc();
             r = mio;
-            lock (cv) { fase = 0; vivo = 0; }
-            aguja = 0; escala = EscalaA;
+            lock (cv) { fase = 0; vivo = 0; muestras.Clear(); reloj = Stopwatch.StartNew(); }
+            mostrado = 0; ymax = 50;
             cancelar = false;
             bRepetir.Visible = false;
             Thread th = new Thread(delegate ()
             {
-                try { Veloc.Medir(mio, delegate (int f, double v) { lock (cv) { fase = f; vivo = v; } }, delegate { return cancelar; }); }
+                int ultima = 0;
+                try
+                {
+                    Veloc.Medir(mio, delegate (int f, double v)
+                    {
+                        lock (cv)
+                        {
+                            double ahora = reloj.Elapsed.TotalSeconds;
+                            if (f != ultima) { ultima = f; inicio[f] = ahora; }
+                            fase = f; vivo = v;
+                            if (f > 0) { Muestra m; m.Fase = f; m.T = ahora - inicio[f]; m.V = v; muestras.Add(m); }
+                        }
+                    }, delegate { return cancelar; });
+                }
                 catch { mio.Fallo = true; mio.Listo = true; }
                 lock (cv) { if (r == mio && mio.Listo) fase = 3; }
             });
@@ -101,52 +132,62 @@ namespace Xuca
 
         void Tick(object s, EventArgs e)
         {
-            int f; double v;
-            lock (cv) { f = fase; v = vivo; }
-            double objetivo = (f == 1 || f == 2) ? v : 0;
-            if (objetivo > 480) escala = EscalaB;
-            aguja += (objetivo - aguja) * 0.15;
-            if (Math.Abs(objetivo - aguja) < 0.05) aguja = objetivo;
+            int f; double v, tope = 0;
+            lock (cv) { f = fase; v = vivo; foreach (Muestra m in muestras) if (m.V > tope) tope = m.V; }
+            mostrado += ((f == 1 || f == 2 ? v : 0) - mostrado) * 0.2;
+            double objetivo = Topes[Topes.Length - 1];
+            foreach (double c in Topes) if (c >= tope * 1.15) { objetivo = c; break; }
+            ymax += (objetivo - ymax) * 0.12;
             bRepetir.Visible = f == 3;
             Invalidate();
         }
 
-        // 0..1 sobre el arco: entre cada par de numeros de la escala, lineal
-        double Fraccion(double v)
-        {
-            double[] e = escala;
-            if (v <= 0) return 0;
-            if (v >= e[e.Length - 1]) return 1;
-            for (int i = 1; i < e.Length; i++)
-                if (v <= e[i]) return (i - 1 + (v - e[i - 1]) / (e[i] - e[i - 1])) / (e.Length - 1);
-            return 1;
-        }
-
         static string Num(double v) { return v.ToString(v >= 100 ? "0" : "0.0"); }
 
-        void Columna(Graphics g, float x, string etiqueta, string unidad, string valor, bool activa)
+        static GraphicsPath Redondo(float x, float y, float w, float h, float rad)
         {
-            using (Brush b = new SolidBrush(activa ? Cian : Tenue)) g.DrawString(etiqueta, fEtiqueta, b, x, 26, Centro);
-            using (Brush b = new SolidBrush(valor != null ? Claro : Tenue)) g.DrawString(valor ?? "···", fValor, b, x, 50, Centro);
-            using (Brush b = new SolidBrush(Tenue)) g.DrawString(unidad, fUnidad, b, x, 94, Centro);
+            GraphicsPath p = new GraphicsPath();
+            float d = rad * 2;
+            p.AddArc(x, y, d, d, 180, 90); p.AddArc(x + w - d, y, d, d, 270, 90);
+            p.AddArc(x + w - d, y + h - d, d, d, 0, 90); p.AddArc(x, y + h - d, d, d, 90, 90);
+            p.CloseFigure();
+            return p;
         }
 
-        // Icono de la fila de abajo: un circulo con un globo (servidor) o con tres puntos (proveedor)
-        static void Icono(Graphics g, float x, float y, bool globo)
+        void Caja(Graphics g, float x, float y, float w, float h, Color borde, float grosor)
         {
-            using (Pen p = new Pen(Tenue, 1.6f))
+            using (GraphicsPath p = Redondo(x, y, w, h, 10))
             {
-                g.DrawEllipse(p, x, y, 34, 34);
-                if (globo)
+                using (Brush b = new SolidBrush(tarj)) g.FillPath(b, p);
+                using (Pen pen = new Pen(borde, grosor)) g.DrawPath(pen, p);
+            }
+        }
+
+        void Tarjeta(Graphics g, float x, string etiqueta, string unidad, string valor, Color color, bool activa)
+        {
+            const float y = 16, w = 144, h = 88;
+            int pulso = (int)(130 + 125 * Math.Sin(Environment.TickCount / 220.0));   // la tarjeta activa late
+            Caja(g, x, y, w, h, activa ? Color.FromArgb(Math.Max(60, Math.Min(255, pulso)), color) : linea, activa ? 2f : 1f);
+            using (Brush b = new SolidBrush(color)) g.FillEllipse(b, x + 14, y + 14, 7, 7);
+            using (Brush b = new SolidBrush(activa ? color : gris)) g.DrawString(etiqueta, fEtiqueta, b, x + 27, y + 10);
+            using (Brush b = new SolidBrush(valor != null ? texto : gris)) g.DrawString(valor ?? "···", fValor, b, x + 11, y + 28);
+            using (Brush b = new SolidBrush(gris)) g.DrawString(unidad, fUnidad, b, x + 14, y + 66);
+        }
+
+        // Pin (donde estas) o barras de señal (tu proveedor), con el color de acento
+        void Icono(Graphics g, float x, float y, bool pin)
+        {
+            using (Pen p = new Pen(acento, 2f))
+            using (Brush b = new SolidBrush(acento))
+            {
+                if (pin)
                 {
-                    g.DrawEllipse(p, x + 11, y, 12, 34);
-                    g.DrawLine(p, x, y + 17, x + 34, y + 17);
+                    g.DrawEllipse(p, x + 6, y + 2, 16, 16);
+                    g.FillEllipse(b, x + 11, y + 7, 6, 6);
+                    g.DrawLine(p, x + 14, y + 18, x + 14, y + 26);
                 }
                 else
-                {
-                    using (Brush b = new SolidBrush(Tenue))
-                        for (int i = 0; i < 3; i++) g.FillEllipse(b, x + 8 + i * 8, y + 15, 4, 4);
-                }
+                    for (int i = 0; i < 4; i++) g.FillRectangle(b, x + 3 + i * 6, y + 22 - (i + 1) * 5, 4, (i + 1) * 5);
             }
         }
 
@@ -157,90 +198,109 @@ namespace Xuca
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
             g.ScaleTransform(k, k);
-            int f; lock (cv) { f = fase; }
+            int f; List<Muestra> ms;
+            lock (cv) { f = fase; ms = new List<Muestra>(muestras); }
             ResVeloc x = r;
 
-            Columna(g, 80, "PING", "ms", x.Ping >= 0 ? x.Ping.ToString() : null, f == 0);
-            Columna(g, 220, T("BAJADA", "DOWNLOAD"), "Mbps", x.BajaPico > 0 ? Num(x.BajaPico) : null, f == 1);
-            Columna(g, 360, T("SUBIDA", "UPLOAD"), "Mbps", x.SubePico > 0 ? Num(x.SubePico) : null, f == 2);
+            Tarjeta(g, 16, "PING", "ms", x.Ping >= 0 ? x.Ping.ToString() : null, texto, f == 0);
+            Tarjeta(g, 168, T("BAJADA", "DOWNLOAD"), "Mbps", x.BajaPico > 0 ? Num(x.BajaPico) : null, acento, f == 1);
+            Tarjeta(g, 320, T("SUBIDA", "UPLOAD"), "Mbps", x.SubePico > 0 ? Num(x.SubePico) : null, azul, f == 2);
 
-            // Velocimetro: arco de 270 grados con el hueco abajo; lo recorrido se pinta de celeste a verde
-            const float cx = 220, cy = 290, rad = 130, grosor = 24;
-            RectangleF rc = new RectangleF(cx - rad, cy - rad, 2 * rad, 2 * rad);
-            using (Pen pista = new Pen(Pista, grosor))
-            {
-                pista.StartCap = LineCap.Round; pista.EndCap = LineCap.Round;
-                g.DrawArc(pista, rc, 135, 270);
-            }
-            double fr = Fraccion(aguja);
-            if (fr > 0.004)
-            {
-                using (LinearGradientBrush lg = new LinearGradientBrush(new PointF(cx - rad, cy), new PointF(cx + rad, cy), Cian, Verde))
-                using (Pen p = new Pen(lg, grosor))
-                {
-                    p.StartCap = LineCap.Round; p.EndCap = LineCap.Round;
-                    g.DrawArc(p, rc, 135, (float)(270 * fr));
-                }
-            }
-            using (Brush bt = new SolidBrush(Tenue))
-                for (int i = 0; i < escala.Length; i++)
-                {
-                    double ang = (135 + 270.0 * i / (escala.Length - 1)) * Math.PI / 180;
-                    string s = ((int)escala[i]).ToString();
-                    SizeF sz = g.MeasureString(s, fUnidad);
-                    g.DrawString(s, fUnidad, bt, cx + (float)Math.Cos(ang) * (rad - 40) - sz.Width / 2, cy + (float)Math.Sin(ang) * (rad - 40) - sz.Height / 2);
-                }
-            // Aguja: una cuña que se desvanece hacia el centro
-            double a = (135 + 270 * fr) * Math.PI / 180;
-            float ux = (float)Math.Cos(a), uy = (float)Math.Sin(a);
-            PointF punta = new PointF(cx + ux * 84, cy + uy * 84), baseC = new PointF(cx + ux * 22, cy + uy * 22);
-            PointF[] cuna = { punta, new PointF(baseC.X - uy * 7, baseC.Y + ux * 7), new PointF(baseC.X + uy * 7, baseC.Y - ux * 7) };
-            using (LinearGradientBrush ag = new LinearGradientBrush(baseC, punta, Color.FromArgb(0, 255, 255, 255), Color.White))
-                g.FillPolygon(ag, cuna);
-
-            // Numero grande (mientras mide) o resumen (al terminar)
+            // ---- Grafico en vivo ----
+            Caja(g, 16, 120, 448, 300, linea, 1f);
             if (f == 1 || f == 2)
             {
-                using (Brush b = new SolidBrush(Claro)) g.DrawString(aguja.ToString("0.00"), fGrande, b, cx, 395, Centro);
-                using (Brush b = new SolidBrush(Cian)) g.DrawString((f == 1 ? "↓ " : "↑ ") + "Mbps", fUnidad, b, cx, 452, Centro);
+                Color c = f == 1 ? acento : azul;
+                using (Brush b = new SolidBrush(texto)) g.DrawString(mostrado.ToString("0.00"), fGrande, b, 28, 126);
+                using (Brush b = new SolidBrush(c)) g.DrawString((f == 1 ? "↓ " : "↑ ") + "Mbps", fUnidad, b, 32, 176);
             }
             else if (f == 3 && !x.Fallo)
             {
-                using (Brush b = new SolidBrush(Claro)) g.DrawString(T("Listo", "Done"), fGrande, b, cx, 395, Centro);
-                using (Brush b = new SolidBrush(Tenue))
-                    g.DrawString(T("promedio ↓ ", "average ↓ ") + Num(x.BajaProm) + "  ↑ " + Num(x.SubeProm) + " Mbps   ·   " + T("gastó ", "used ") + Bytes(x.Bytes), fUnidad, b, cx, 452, Centro);
+                using (Brush b = new SolidBrush(acento)) g.DrawString(T("Listo", "Done"), fGrande, b, 28, 126);
+                using (Brush b = new SolidBrush(gris)) g.DrawString(T("promedio ↓ ", "average ↓ ") + Num(x.BajaProm) + "  ↑ " + Num(x.SubeProm) + " Mbps", fUnidad, b, 32, 176);
             }
             else if (f == 3)
             {
-                using (Brush b = new SolidBrush(Rojo)) g.DrawString(T("No se pudo hacer la prueba", "The test could not run"), fAviso, b, cx, 400, Centro);
-                using (Brush b = new SolidBrush(Tenue)) g.DrawString(T("Revisá la conexión, el firewall, la VPN o el proxy.", "Check your connection, firewall, VPN or proxy."), fUnidad, b, cx, 430, Centro);
+                using (Brush b = new SolidBrush(alerta)) g.DrawString(T("No se pudo hacer la prueba", "The test could not run"), fAviso, b, 28, 134);
+                using (Brush b = new SolidBrush(gris)) g.DrawString(T("Revisá la conexión, el firewall, la VPN o el proxy.", "Check your connection, firewall, VPN or proxy."), fUnidad, b, 30, 160);
             }
             else
-            {
-                using (Brush b = new SolidBrush(Tenue)) g.DrawString(T("Preparando...", "Getting ready..."), fAviso, b, cx, 410, Centro);
-            }
+                using (Brush b = new SolidBrush(gris)) g.DrawString(T("Preparando...", "Getting ready..."), fAviso, b, 28, 138);
+            using (Brush b = new SolidBrush(gris)) g.DrawString("speed.cloudflare.com", fPeq, b, 448, 134, Der);
 
-            // Desde donde sale tu internet (solo se ve aca)
+            const float izq = 62, der = 448, arriba = 214, abajo = 386;
+            float anchoBaja = (der - izq) * Veloc.SegBaja / (float)(Veloc.SegBaja + Veloc.SegSube), xDiv = izq + anchoBaja;
+            using (Pen p = new Pen(linea, 1f) { DashStyle = DashStyle.Dot })
+            using (Brush b = new SolidBrush(gris))
+                for (int i = 0; i <= 2; i++)
+                {
+                    float gy = abajo - (abajo - arriba) * i / 2f;
+                    using (Pen pl = new Pen(linea, 1f)) g.DrawLine(i == 0 ? pl : p, izq, gy, der, gy);
+                    g.DrawString(Num(ymax * i / 2), fPeq, b, izq - 6, gy - 8, Der);
+                }
+            using (Pen p = new Pen(linea, 1f) { DashStyle = DashStyle.Dash }) g.DrawLine(p, xDiv, arriba, xDiv, abajo + 4);
+            using (Brush b = new SolidBrush(f == 1 ? acento : gris)) g.DrawString(T("BAJADA", "DOWNLOAD"), fEtiqueta, b, izq + anchoBaja / 2, abajo + 8, Cen);
+            using (Brush b = new SolidBrush(f == 2 ? azul : gris)) g.DrawString(T("SUBIDA", "UPLOAD"), fEtiqueta, b, xDiv + (der - xDiv) / 2, abajo + 8, Cen);
+
+            g.SetClip(new RectangleF(izq - 2, arriba - 6, der - izq + 12, abajo - arriba + 12));
+            for (int fs = 1; fs <= 2; fs++)
+            {
+                List<PointF> pts = new List<PointF>();
+                float x0 = fs == 1 ? izq : xDiv, ancho = fs == 1 ? anchoBaja : der - xDiv;
+                double seg = fs == 1 ? Veloc.SegBaja : Veloc.SegSube, pico = 0; PointF ppico = PointF.Empty;
+                foreach (Muestra m in ms)
+                {
+                    if (m.Fase != fs) continue;
+                    PointF pt = new PointF(x0 + ancho * (float)Math.Min(1, m.T / seg), abajo - (abajo - arriba) * (float)Math.Min(1, m.V / ymax));
+                    if (pts.Count > 0 && pt.X <= pts[pts.Count - 1].X) continue;
+                    pts.Add(pt);
+                    if (m.V > pico) { pico = m.V; ppico = pt; }
+                }
+                if (pts.Count < 2) continue;
+                Color c = fs == 1 ? acento : azul;
+                using (GraphicsPath area = new GraphicsPath())
+                {
+                    area.AddCurve(pts.ToArray(), 0.35f);
+                    area.AddLine(pts[pts.Count - 1].X, abajo, pts[0].X, abajo);
+                    area.CloseFigure();
+                    using (LinearGradientBrush lg = new LinearGradientBrush(new RectangleF(izq, arriba, der - izq, abajo - arriba + 1), Color.FromArgb(90, c), Color.FromArgb(0, c), 90f))
+                        g.FillPath(lg, area);
+                }
+                using (Pen p = new Pen(c, 2.6f) { LineJoin = LineJoin.Round, StartCap = LineCap.Round, EndCap = LineCap.Round })
+                    g.DrawCurve(p, pts.ToArray(), 0.35f);
+                if (f == fs)
+                {
+                    // El punto del final late: es lo que da la idea de "pulso"
+                    PointF cabeza = pts[pts.Count - 1];
+                    float rr = 5 + 4 * (float)(0.5 + 0.5 * Math.Sin(Environment.TickCount / 140.0));
+                    using (Brush b = new SolidBrush(Color.FromArgb(70, c))) g.FillEllipse(b, cabeza.X - rr - 2, cabeza.Y - rr - 2, (rr + 2) * 2, (rr + 2) * 2);
+                    using (Brush b = new SolidBrush(c)) g.FillEllipse(b, cabeza.X - 4, cabeza.Y - 4, 8, 8);
+                }
+                else if (f > fs && pico > 0)
+                {
+                    using (Brush b = new SolidBrush(tarj)) g.FillEllipse(b, ppico.X - 4, ppico.Y - 4, 8, 8);
+                    using (Pen p = new Pen(c, 2f)) g.DrawEllipse(p, ppico.X - 4, ppico.Y - 4, 8, 8);
+                    using (Brush b = new SolidBrush(c)) g.DrawString(T("pico ", "peak ") + Num(pico), fPeq, b, Math.Min(ppico.X, der - 40), Math.Max(arriba - 4, ppico.Y - 22), Cen);
+                }
+            }
+            g.ResetClip();
+
+            // ---- Desde donde sale tu internet (solo se ve aca) ----
+            Caja(g, 16, 436, 448, 116, linea, 1f);
             string lugar = Junta(x.Ciudad, x.Region, x.Pais);
-            Icono(g, 40, 505, true);
-            using (Brush b = new SolidBrush(Claro)) g.DrawString("Cloudflare", fFila, b, 90, 502);
-            using (Brush b = new SolidBrush(Tenue)) g.DrawString(lugar != "" ? lugar : (f >= 1 ? T("ubicación desconocida", "unknown location") : "..."), fFila2, b, 90, 526);
-            Icono(g, 40, 560, false);
-            using (Brush b = new SolidBrush(Claro)) g.DrawString(!string.IsNullOrEmpty(x.Proveedor) ? x.Proveedor : (f >= 1 ? T("proveedor desconocido", "unknown provider") : "..."), fFila, b, 90, 557);
-            using (Brush b = new SolidBrush(Tenue)) g.DrawString(!string.IsNullOrEmpty(x.Ip) ? "IP " + x.Ip : "", fFila2, b, 90, 581);
+            Icono(g, 34, 452, true);
+            using (Brush b = new SolidBrush(texto)) g.DrawString(lugar != "" ? lugar : (f >= 1 ? T("ubicación desconocida", "unknown location") : "..."), fFila, b, 76, 449);
+            using (Brush b = new SolidBrush(gris)) g.DrawString(T("tu ubicación aproximada, por IP", "your approximate location, by IP"), fPeq, b, 76, 472);
+            Icono(g, 34, 502, false);
+            using (Brush b = new SolidBrush(texto)) g.DrawString(!string.IsNullOrEmpty(x.Proveedor) ? x.Proveedor : (f >= 1 ? T("proveedor desconocido", "unknown provider") : "..."), fFila, b, 76, 497);
+            using (Brush b = new SolidBrush(gris)) g.DrawString(!string.IsNullOrEmpty(x.Ip) ? T("tu proveedor · IP ", "your provider · IP ") + x.Ip : T("tu proveedor de internet", "your internet provider"), fPeq, b, 76, 520);
         }
 
         static string Junta(params string[] partes)
         {
-            System.Collections.Generic.List<string> l = new System.Collections.Generic.List<string>();
+            List<string> l = new List<string>();
             foreach (string s in partes) if (!string.IsNullOrEmpty(s) && !l.Contains(s)) l.Add(s);
             return string.Join(", ", l.ToArray());
-        }
-
-        static string Bytes(long b)
-        {
-            if (b >= 1073741824L) return (b / 1073741824.0).ToString("0.0") + " GB";
-            return (b / 1048576.0).ToString("0") + " MB";
         }
     }
 }

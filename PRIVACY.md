@@ -9,7 +9,7 @@
 Pulso es una app de Windows que monitorea tu PC. Funciona en tu computadora y **no envía tus datos a nadie**.
 
 ### Qué datos usa y dónde quedan
-- **Lee, solo para mostrártelo:** sensores de hardware (temperaturas, uso, vatios, discos y su SMART), el visor de eventos de Windows, los aparatos USB conectados, el estado de tu conexión (placa, señal Wi-Fi, IP local) y cuántos datos usás, los nombres de los procesos y los títulos de las ventanas que pasan al frente (para avisarte cuando algo le saca el foco a un juego) y el rendimiento del juego que estés usando.
+- **Lee, solo para mostrártelo:** sensores de hardware (temperaturas, uso, vatios, discos y su SMART), el visor de eventos de Windows, los aparatos USB conectados, el estado de tu conexión (placa y señal Wi-Fi) y cuántos datos usás, los nombres de los procesos y los títulos de las ventanas que pasan al frente (para avisarte cuando algo le saca el foco a un juego) y el rendimiento del juego que estés usando.
 - **Lo que guarda queda en tu PC**, en la carpeta `Documentos\Pulso` (registros, ajustes y reportes de sesión). Esos archivos pueden incluir nombres de programas y títulos de ventanas. Podés borrarlos cuando quieras.
 - No hay cuenta, publicidad, análisis de uso ni telemetría.
 
@@ -36,7 +36,7 @@ Si esta política cambia, se actualiza acá con su fecha. Consultas: https://git
 Pulso is a Windows app that monitors your PC. It runs on your computer and **does not send your data to anyone**.
 
 ### What data it uses and where it stays
-- **It reads, only to show it to you:** hardware sensors (temperatures, load, watts, disks and their SMART data), the Windows event log, connected USB devices, the state of your connection (adapter, Wi-Fi signal, local IP) and how much data you use, the names of processes and the titles of windows that come to the front (to warn you when something takes focus away from a game), and the performance of the game you are using.
+- **It reads, only to show it to you:** hardware sensors (temperatures, load, watts, disks and their SMART data), the Windows event log, connected USB devices, the state of your connection (adapter and Wi-Fi signal) and how much data you use, the names of processes and the titles of windows that come to the front (to warn you when something takes focus away from a game), and the performance of the game you are using.
 - **What it saves stays on your PC**, in the `Documents\Pulso` folder (logs, settings and session reports). Those files can include program names and window titles. You can delete them whenever you want.
 - There is no account, advertising, usage analytics or telemetry.
 
