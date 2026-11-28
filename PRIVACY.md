@@ -9,13 +9,14 @@
 Pulso es una app de Windows que monitorea tu PC. Funciona en tu computadora y **no envía tus datos a nadie**.
 
 ### Qué datos usa y dónde quedan
-- **Lee, solo para mostrártelo:** sensores de hardware (temperaturas, uso, vatios, discos y su SMART), el visor de eventos de Windows, los aparatos USB conectados, los nombres de los procesos y los títulos de las ventanas que pasan al frente (para avisarte cuando algo le saca el foco a un juego) y el rendimiento del juego que estés usando.
+- **Lee, solo para mostrártelo:** sensores de hardware (temperaturas, uso, vatios, discos y su SMART), el visor de eventos de Windows, los aparatos USB conectados, el estado de tu conexión (placa, señal Wi-Fi, IP local) y cuántos datos usás, los nombres de los procesos y los títulos de las ventanas que pasan al frente (para avisarte cuando algo le saca el foco a un juego) y el rendimiento del juego que estés usando.
 - **Lo que guarda queda en tu PC**, en la carpeta `Documentos\Pulso` (registros, ajustes y reportes de sesión). Esos archivos pueden incluir nombres de programas y títulos de ventanas. Podés borrarlos cuando quieras.
 - No hay cuenta, publicidad, análisis de uso ni telemetría.
 
 ### Conexiones a internet
 - **Latencia:** hace pings (paquetes ICMP) a `1.1.1.1` (Cloudflare), a `8.8.8.8` (Google) y a tu router para medir tu conexión. Esos servicios ven tu dirección IP como la de cualquier ping; Pulso no les manda otra cosa.
 - **Actualizaciones:** la versión de la Microsoft Store no consulta actualizaciones (las hace la Store). La versión de GitHub o winget consulta una vez al abrir la API pública de GitHub (`api.github.com`) para saber si hay una versión nueva, y descarga la actualización desde GitHub si la aceptás.
+- **Prueba de velocidad:** solo cuando tocás "Probar velocidad", Pulso baja y sube datos de prueba de `speed.cloudflare.com` (Cloudflare) y consulta `ipinfo.io` para mostrarte desde qué ciudad y proveedor sale tu internet. Esos servicios ven tu dirección IP como en cualquier visita. El resultado solo se muestra en pantalla y no se guarda.
 - **Enlaces:** los botones que abren Ko-fi, GitHub o pawnio.eu abren tu navegador solo cuando los tocás.
 
 ### Permisos
@@ -35,13 +36,14 @@ Si esta política cambia, se actualiza acá con su fecha. Consultas: https://git
 Pulso is a Windows app that monitors your PC. It runs on your computer and **does not send your data to anyone**.
 
 ### What data it uses and where it stays
-- **It reads, only to show it to you:** hardware sensors (temperatures, load, watts, disks and their SMART data), the Windows event log, connected USB devices, the names of processes and the titles of windows that come to the front (to warn you when something takes focus away from a game), and the performance of the game you are using.
+- **It reads, only to show it to you:** hardware sensors (temperatures, load, watts, disks and their SMART data), the Windows event log, connected USB devices, the state of your connection (adapter, Wi-Fi signal, local IP) and how much data you use, the names of processes and the titles of windows that come to the front (to warn you when something takes focus away from a game), and the performance of the game you are using.
 - **What it saves stays on your PC**, in the `Documents\Pulso` folder (logs, settings and session reports). Those files can include program names and window titles. You can delete them whenever you want.
 - There is no account, advertising, usage analytics or telemetry.
 
 ### Internet connections
 - **Latency:** it sends pings (ICMP packets) to `1.1.1.1` (Cloudflare), `8.8.8.8` (Google) and your router to measure your connection. Those services see your IP address like any ping; Pulso sends them nothing else.
 - **Updates:** the Microsoft Store version does not check for updates (the Store does). The GitHub or winget version checks once on startup the public GitHub API (`api.github.com`) to see if there is a new version, and downloads the update from GitHub if you accept it.
+- **Speed test:** only when you click "Test speed", Pulso downloads and uploads test data from `speed.cloudflare.com` (Cloudflare) and queries `ipinfo.io` to show you which city and provider your internet comes from. Those services see your IP address like on any visit. The result is only shown on screen and is not saved.
 - **Links:** the buttons that open Ko-fi, GitHub or pawnio.eu open your browser only when you click them.
 
 ### Permissions
