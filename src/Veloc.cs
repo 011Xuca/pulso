@@ -1,11 +1,12 @@
-// Prueba de velocidad rapida (solo cuando el usuario toca el boton): baja y sube datos de speed.cloudflare.com (el servicio publico
-// de pruebas de Cloudflare) y le pregunta a ipinfo.io desde que ciudad y proveedor sale tu internet.
-// Nada se guarda en disco ni se manda a ningun otro lado: el resultado solo se muestra en la pestana Red.
+// Prueba de velocidad rapida (solo cuando el usuario toca el boton): ping, baja y sube datos de speed.cloudflare.com (el servicio
+// publico de pruebas de Cloudflare) y le pregunta a ipwho.is (o, si no responde, a ipapi.co) desde que ciudad y proveedor sale tu internet.
+// Nada se guarda en disco ni se manda a ningun otro lado: el resultado solo se muestra en la ventana de la prueba.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Net;
+using System.Net.NetworkInformation;
 using System.Text.RegularExpressions;
 using System.Threading;
 
@@ -14,15 +15,18 @@ namespace Xuca
     internal class ResVeloc
     {
         public double BajaPico, BajaProm, SubePico, SubeProm;   // Mbps; pico = el mejor segundo medido
+        public int Ping = -1;                                    // ms (mediana de 5), -1 = sin dato
         public long Bytes;                                       // lo que gasto la prueba (bajada + subida)
         public string Ip, Ciudad, Region, Pais, Proveedor;
-        public bool Fallo;
+        public volatile bool Fallo, Listo;                       // Listo = termino (bien o mal); si se cancelo, queda en false
         public DateTime Cuando;
     }
 
     internal static class Veloc
     {
         const string Servidor = "https://speed.cloudflare.com";
+        // Se prueban en orden: el primero que conteste sirve (algunos proveedores de internet bloquean alguno de ellos)
+        static readonly string[] Ubicadores = { "https://ipwho.is/", "https://ipapi.co/json/" };
         const int SegBaja = 8, SegSube = 6;
 
         class Fase { public long Bytes; public volatile bool Fin; }
@@ -34,47 +38,77 @@ namespace Xuca
             return r;
         }
 
-        // fase: 0 = ubicacion, 1 = bajada, 2 = subida; mbps = velocidad del ultimo segundo (0 en la ubicacion)
-        public static ResVeloc Medir(Action<int, double> avance)
+        // Llena "r" a medida que mide (la ventana de la prueba lo va leyendo). fase: 0 = ping y ubicacion, 1 = bajada, 2 = subida;
+        // mbps = velocidad del ultimo segundo. cancelar() se mira seguido: si da true, corta y deja r.Listo en false.
+        public static void Medir(ResVeloc r, Action<int, double> avance, Func<bool> cancelar)
         {
-            ResVeloc r = new ResVeloc();
             r.Cuando = DateTime.Now;
             try
             {
                 ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072;   // TLS 1.2
                 if (ServicePointManager.DefaultConnectionLimit < 16) ServicePointManager.DefaultConnectionLimit = 16;
                 avance(0, 0);
+                r.Ping = PingMediano();
+                if (cancelar()) return;
                 Ubicar(r);
-                double pico, prom;
-                long b;
-                prom = Correr(Bajar, 4, SegBaja, delegate (double v) { avance(1, v); }, out pico, out b);
-                r.BajaProm = prom; r.BajaPico = pico; r.Bytes += b;
-                prom = Correr(Subir, 3, SegSube, delegate (double v) { avance(2, v); }, out pico, out b);
-                r.SubeProm = prom; r.SubePico = pico; r.Bytes += b;
+                if (cancelar()) return;
+                double pico; long b;
+                avance(1, 0);
+                r.BajaProm = Correr(Bajar, 4, SegBaja, delegate (double v) { avance(1, v); }, cancelar, out pico, out b);
+                r.BajaPico = pico; r.Bytes += b;
+                if (cancelar()) return;
+                avance(2, 0);
+                r.SubeProm = Correr(Subir, 3, SegSube, delegate (double v) { avance(2, v); }, cancelar, out pico, out b);
+                r.SubePico = pico; r.Bytes += b;
+                if (cancelar()) return;
                 r.Fallo = r.BajaProm <= 0 && r.SubeProm <= 0;
+                r.Listo = true;
             }
-            catch { r.Fallo = true; }
-            return r;
+            catch { r.Fallo = true; r.Listo = true; }
+        }
+
+        // Ping a 1.1.1.1 con la conexion en reposo (antes de bajar o subir nada): la mediana de 5
+        static int PingMediano()
+        {
+            List<int> v = new List<int>();
+            try
+            {
+                using (Ping p = new Ping())
+                    for (int i = 0; i < 5; i++)
+                    {
+                        PingReply a = p.Send("1.1.1.1", 800);
+                        if (a.Status == IPStatus.Success) v.Add((int)a.RoundtripTime);
+                    }
+            }
+            catch { }
+            if (v.Count == 0) return -1;
+            v.Sort();
+            return v[v.Count / 2];
         }
 
         static void Ubicar(ResVeloc r)
         {
-            try
+            foreach (string url in Ubicadores)
             {
-                HttpWebRequest q = Pedir("https://ipinfo.io/json", "GET", 6000);
-                q.Accept = "application/json";
-                using (WebResponse w = q.GetResponse())
-                using (StreamReader sr = new StreamReader(w.GetResponseStream()))
+                try
                 {
-                    string j = sr.ReadToEnd();
+                    HttpWebRequest q = Pedir(url, "GET", 4000);
+                    q.Accept = "application/json";
+                    string j;
+                    using (WebResponse w = q.GetResponse())
+                    using (StreamReader sr = new StreamReader(w.GetResponseStream())) j = sr.ReadToEnd();
+                    if (Regex.IsMatch(j, "\"success\"\\s*:\\s*false")) continue;
                     r.Ip = Campo(j, "ip"); r.Ciudad = Campo(j, "city"); r.Region = Campo(j, "region");
-                    string org = Campo(j, "org");
-                    if (org != null) r.Proveedor = Regex.Replace(org, @"^AS\d+\s+", "");   // "AS7303 Telecom Argentina S.A." -> "Telecom Argentina S.A."
-                    string cc = Campo(j, "country");
-                    if (cc != null) { try { r.Pais = new RegionInfo(cc).DisplayName; } catch { r.Pais = cc; } }
+                    string org = Campo(j, "isp") ?? Campo(j, "org");
+                    if (org != null) r.Proveedor = Regex.Replace(org, @"^AS\d+\s+", "");
+                    string pais = Campo(j, "country_name") ?? Campo(j, "country");
+                    if (pais != null && pais.Length == 2) { try { pais = new RegionInfo(pais).DisplayName; } catch { } }
+                    r.Pais = pais;
+                    if (r.Ciudad != null || r.Ip != null) return;
                 }
+                catch { }
             }
-            catch { }   // sin ubicacion la prueba de velocidad igual sirve
+            // sin ubicacion la prueba de velocidad igual sirve
         }
 
         static string Campo(string json, string k)
@@ -84,7 +118,7 @@ namespace Xuca
         }
 
         // Corre varios hilos durante "seg" segundos y mide cada 250 ms. Devuelve el promedio (Mbps); pico = el mejor segundo seguido.
-        static double Correr(ParameterizedThreadStart trabajo, int hilos, int seg, Action<double> avance, out double pico, out long bytes)
+        static double Correr(ParameterizedThreadStart trabajo, int hilos, int seg, Action<double> avance, Func<bool> cancelar, out double pico, out long bytes)
         {
             Fase f = new Fase();
             List<Thread> hs = new List<Thread>();
@@ -95,7 +129,7 @@ namespace Xuca
             List<long> ts = new List<long>(), bs = new List<long>();
             System.Diagnostics.Stopwatch sw = System.Diagnostics.Stopwatch.StartNew();
             pico = 0;
-            while (sw.ElapsedMilliseconds < seg * 1000)
+            while (sw.ElapsedMilliseconds < seg * 1000 && !cancelar())
             {
                 Thread.Sleep(250);
                 long ms = sw.ElapsedMilliseconds, b = Interlocked.Read(ref f.Bytes);
