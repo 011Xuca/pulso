@@ -463,10 +463,15 @@ namespace Xuca
                 double s = 0;
                 for (int i = 0; i < k; i++) s += dt[i];
                 d.N["low1"] = s > 0 ? 1000.0 / (s / k) : 0;
-                int k2 = Math.Max(1, dt.Count / 1000);   // 0.1 %: sobre 5 s son pocos cuadros, por eso salta mas que el 1 %
-                double s2 = 0;
-                for (int i = 0; i < k2; i++) s2 += dt[i];
-                d.N["low01"] = s2 > 0 ? 1000.0 / (s2 / k2) : 0;
+                // 0.1 %: con menos de 1000 cuadros en los 5 s (menos de 200 FPS) seria solo el peor cuadro, no un "low":
+                // no se pone y el overlay muestra "--" (mismo criterio que el reporte de Sesión, Bench.cs)
+                if (dt.Count >= 1000)
+                {
+                    int k2 = dt.Count / 1000;
+                    double s2 = 0;
+                    for (int i = 0; i < k2; i++) s2 += dt[i];
+                    d.N["low01"] = s2 > 0 ? 1000.0 / (s2 / k2) : 0;
+                }
             }
             int m = Math.Min(120, t.Length - 1);
             float[] g = new float[m];
@@ -928,7 +933,7 @@ namespace Xuca
             cfg = nueva.Copia();
             if (guardar) { try { File.WriteAllLines(arch, cfg.Texto(true)); } catch { } }
             if (tecla != null) tecla.Poner(cfg.Tecla);
-            bool vigilar = cfg.Activo && cfg.Procs.Count > 0;
+            bool vigilar = (cfg.Activo || autoSesion) && cfg.Procs.Count > 0;   // la grabacion automatica usa la misma lista de juegos
             tDetectar.Enabled = vigilar;
             if (!vigilar) Parar();
             else Detectar();
@@ -960,6 +965,7 @@ namespace Xuca
         {
             HashSet<uint> pids = BuscarPids();
             pidsJuego = pids;
+            AutoSesion(pids.Count > 0);
             if (pids.Count == 0) { Parar(); return; }
             if (etw == null) etw = new OvEtw();
             if (!etw.Andando) etw.Iniciar();
@@ -978,6 +984,39 @@ namespace Xuca
             PararSensores();
         }
 
+        // ---------- Grabacion automatica (Ajustes > "Grabar sesiones solas al jugar") ----------
+        // Con un juego de la lista del overlay abierto graba sola hasta que se cierra o hasta AutoTopeMin; una vez por cada
+        // vez que se abre el juego. No pisa una grabacion manual. Menos de Bench.MinSegundosAuto no genera reporte.
+        const int AutoTopeMin = 30;
+        static bool autoSesion, sesionAuto, autoHecha;
+
+        public static void PonerAuto(bool si)
+        {
+            if (si == autoSesion) return;
+            autoSesion = si;
+            if (!si && sesion && sesionAuto) TerminarSesion();
+            if (tDetectar != null) Aplicar(cfg, false);   // prende o apaga la deteccion de juegos
+        }
+
+        static void AutoSesion(bool hayJuego)
+        {
+            if (!hayJuego) { autoHecha = false; if (sesion && sesionAuto) TerminarSesion(); return; }   // se cerro el juego
+            if (!autoSesion || autoHecha) return;
+            autoHecha = true;          // una por cada vez que se abre el juego
+            if (sesion) return;        // ya hay una manual: esa vez no se graba sola (ni al terminar la manual)
+            GrabarSesion(AutoTopeMin * 60, true);
+        }
+
+        // Al cerrar Pulso: la grabacion en curso se tira (el reporte no llegaria a escribirse entero)
+        public static void Descartar()
+        {
+            if (!sesion) return;
+            sesion = false; sesionAuto = false;
+            if (tSesion != null) { tSesion.Dispose(); tSesion = null; }
+            if (etw != null) etw.Todos = false;
+            Bench.Descartar();
+        }
+
         // ---------- Grabacion de sesion (pestaña Sesión) ----------
         static bool sesion;
         static DateTime finSesion;
@@ -985,10 +1024,12 @@ namespace Xuca
         static uint pidAnt; static string nomAnt, rutaAnt;
 
         public static bool Grabando { get { return sesion; } }
+        public static bool GrabandoAuto { get { return sesion && sesionAuto; } }
         public static TimeSpan Falta { get { TimeSpan t = finSesion - DateTime.Now; return sesion && t > TimeSpan.Zero ? t : TimeSpan.Zero; } }
 
         // Empieza a grabar (null si arranco; si no, el motivo)
-        public static string GrabarSesion(int segundos)
+        public static string GrabarSesion(int segundos) { return GrabarSesion(segundos, false); }
+        static string GrabarSesion(int segundos, bool automatica)
         {
             if (sesion) return null;
             if (arch == null) return Modulo.T("El overlay de rendimiento no pudo arrancar en este Windows: la grabación de sesión usa lo mismo.", "The performance overlay could not start on this Windows: session recording uses the same thing.");
@@ -999,8 +1040,8 @@ namespace Xuca
             Bench.Motivo = !OvEtw.Posible ? Modulo.T("Hace falta Windows de 64 bits.", "64-bit Windows is required.")
                 : !fpsOk ? Modulo.T("Windows no dejó abrir la sesión de eventos (ETW) que mide los FPS.", "Windows did not allow opening the event session (ETW) that measures FPS.")
                 : Modulo.T("Lo que estuvo al frente no presentó cuadros por DirectX 9 a 12 (puede ser Vulkan, OpenGL o una app de escritorio sin animación).", "Whatever was in front did not present frames through DirectX 9 to 12 (it may be Vulkan, OpenGL or a static desktop app).");
-            Bench.Empezar("");
-            sesion = true; pidAnt = 0;
+            Bench.Empezar("", automatica);
+            sesion = true; sesionAuto = automatica; pidAnt = 0;
             finSesion = DateTime.Now.AddSeconds(segundos);
             tSesion = new System.Windows.Forms.Timer(); tSesion.Interval = 1000;
             tSesion.Tick += delegate { MuestraSesion(); if (DateTime.Now >= finSesion) TerminarSesion(); };
@@ -1025,7 +1066,7 @@ namespace Xuca
         public static void TerminarSesion()
         {
             if (!sesion) return;
-            sesion = false;
+            sesion = false; sesionAuto = false;
             if (tSesion != null) { tSesion.Dispose(); tSesion = null; }
             if (etw != null) etw.Todos = false;
             if (Bench.Corriendo) Bench.Terminar(Path.GetDirectoryName(arch));
@@ -1188,12 +1229,29 @@ namespace Xuca
             FormBorderStyle = FormBorderStyle.Sizable;
             MaximizeBox = false;
             StartPosition = FormStartPosition.CenterScreen;
-            ClientSize = new Size(640, Math.Min(880, Screen.PrimaryScreen.WorkingArea.Height - 100));
+            ClientSize = new Size(640, Math.Min(560, Screen.PrimaryScreen.WorkingArea.Height - 100));
             MinimumSize = new Size(480, 400);
             Font = new Font("Segoe UI", 9f);
+            // Con zoom de pantalla (125 %, 150 %) el alto de arriba se escala y se pasa de la pantalla: se acota ya escalado y se vuelve a centrar
+            Shown += delegate
+            {
+                Rectangle wa = Screen.FromControl(this).WorkingArea;
+                int tope = wa.Height * 85 / 100;
+                if (Height > tope) Height = tope;
+                Location = new Point(wa.Left + (wa.Width - Width) / 2, wa.Top + (wa.Height - Height) / 2);
+            };
 
+            // Orden de Dock: el que llena va primero (queda al frente en el z-order y se acomoda al final), despues el de arriba y el de abajo
+            TabControl tc = new TabControl(); tc.Dock = DockStyle.Fill;
+            Controls.Add(tc);
+            FlowLayoutPanel pJuegos = Pestana(tc, T("Juegos", "Games"));
+            FlowLayoutPanel pPlantilla = Pestana(tc, T("Plantilla", "Template"));
+            FlowLayoutPanel pMostrar = Pestana(tc, T("Mostrar", "Show"));
+            FlowLayoutPanel pEstilo = Pestana(tc, T("Estilo y posición", "Style & position"));
+
+            // Los dos checkbox de arriba (quedan fuera de las pestañas)
             FlowLayoutPanel f = new FlowLayoutPanel();
-            f.Dock = DockStyle.Fill; f.FlowDirection = FlowDirection.TopDown; f.WrapContents = false; f.AutoScroll = true;
+            f.Dock = DockStyle.Top; f.AutoSize = true; f.FlowDirection = FlowDirection.TopDown; f.WrapContents = false;
             f.Padding = new Padding(10);
             Controls.Add(f);
 
@@ -1205,7 +1263,7 @@ namespace Xuca
             chkFrente.CheckedChanged += Cambio; f.Controls.Add(chkFrente);
 
             // Juegos
-            GroupBox gp = Grupo(T("Juegos (nombre del proceso, sin .exe)", "Games (process name, without .exe)"), 150, f);
+            GroupBox gp = Grupo(T("Juegos (nombre del proceso, sin .exe)", "Games (process name, without .exe)"), 150, pJuegos);
             lista = new ListBox(); lista.SetBounds(10, 22, 250, 118); gp.Controls.Add(lista);
             cmbProc = new ComboBox(); cmbProc.DropDownStyle = ComboBoxStyle.DropDown; cmbProc.SetBounds(270, 22, 250, 24);
             cmbProc.DropDown += delegate { LlenarProcesos(); };
@@ -1227,7 +1285,7 @@ namespace Xuca
             gp.Controls.Add(ej);
 
             // Plantilla
-            GroupBox gt = Grupo(T("Qué mostrar (plantilla: cada línea del texto es una línea del overlay)", "What to show (template: each line of text is a line of the overlay)"), 330, f);
+            GroupBox gt = Grupo(T("Qué mostrar (plantilla: cada línea del texto es una línea del overlay)", "What to show (template: each line of text is a line of the overlay)"), 330, pPlantilla);
             txt = new TextBox(); txt.Multiline = true; txt.AcceptsReturn = true; txt.WordWrap = false; txt.ScrollBars = ScrollBars.Both;
             txt.Font = new Font("Consolas", 9.5f); txt.SetBounds(10, 22, 510, 160);
             txt.TextChanged += delegate { if (cargando) return; debounce.Stop(); debounce.Start(); };
@@ -1264,7 +1322,7 @@ namespace Xuca
             gt.Controls.Add(ayuda);
 
             // Categorias: cada una se prende o se apaga sin tocar la plantilla (se guarda en overlay.txt, clave "ocultar")
-            GroupBox gc = Grupo(T("Qué categorías mostrar", "Which categories to show"), 22 + 26 * ((OvCat.CatClaves.Length + 2) / 3) + 8, f);
+            GroupBox gc = Grupo(T("Qué categorías mostrar", "Which categories to show"), 22 + 26 * ((OvCat.CatClaves.Length + 2) / 3) + 8, pMostrar);
             chkCat = new CheckBox[OvCat.CatClaves.Length];
             for (int i = 0; i < chkCat.Length; i++)
             {
@@ -1274,7 +1332,7 @@ namespace Xuca
             }
 
             // Estilo
-            GroupBox ge = Grupo(T("Estilo y posición", "Style and position"), 215, f);
+            GroupBox ge = Grupo(T("Estilo y posición", "Style and position"), 215, pEstilo);
             bFuente = new Button(); bFuente.SetBounds(10, 22, 250, 26);
             bFuente.Click += delegate
             {
@@ -1331,12 +1389,23 @@ namespace Xuca
             ge.Controls.Add(bBorde);
 
             // Botones
-            FlowLayoutPanel fb = new FlowLayoutPanel(); fb.AutoSize = true; fb.Margin = new Padding(0, 8, 0, 0); f.Controls.Add(fb);
+            FlowLayoutPanel fb = new FlowLayoutPanel(); fb.AutoSize = true; fb.Dock = DockStyle.Bottom; fb.Padding = new Padding(10, 6, 10, 8); Controls.Add(fb);
             CheckBox prev = new CheckBox(); prev.Appearance = Appearance.Button; prev.AutoSize = true; prev.Text = T("Vista previa", "Preview");
             prev.CheckedChanged += delegate { OvMgr.Prueba(prev.Checked); };
             fb.Controls.Add(prev);
             Cargar();
             FormClosed += delegate { OvMgr.Prueba(false); if (debounce != null) debounce.Dispose(); abierta = null; };
+        }
+
+        FlowLayoutPanel Pestana(TabControl tc, string titulo)
+        {
+            TabPage p = new TabPage(titulo);
+            FlowLayoutPanel f = new FlowLayoutPanel();
+            f.Dock = DockStyle.Fill; f.FlowDirection = FlowDirection.TopDown; f.WrapContents = false; f.AutoScroll = true;
+            f.Padding = new Padding(10);
+            p.Controls.Add(f);
+            tc.TabPages.Add(p);
+            return f;
         }
 
         GroupBox Grupo(string titulo, int alto, FlowLayoutPanel donde)

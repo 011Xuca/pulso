@@ -1,0 +1,57 @@
+# Política de privacidad / Privacy policy
+
+**Pulso** (en la Microsoft Store: **Pulso Monitor**), de Xuca. Última actualización / Last updated: 2026-11-28.
+
+[Español](#español) · [English](#english)
+
+## Español
+
+Pulso es una app de Windows que monitorea tu PC. Funciona en tu computadora y **no envía tus datos a nadie**.
+
+### Qué datos usa y dónde quedan
+- **Lee, solo para mostrártelo:** sensores de hardware (temperaturas, uso, vatios, discos y su SMART), el visor de eventos de Windows, los aparatos USB conectados, los nombres de los procesos y los títulos de las ventanas que pasan al frente (para avisarte cuando algo le saca el foco a un juego) y el rendimiento del juego que estés usando.
+- **Lo que guarda queda en tu PC**, en la carpeta `Documentos\Pulso` (registros, ajustes y reportes de sesión). Esos archivos pueden incluir nombres de programas y títulos de ventanas. Podés borrarlos cuando quieras.
+- No hay cuenta, publicidad, análisis de uso ni telemetría.
+
+### Conexiones a internet
+- **Latencia:** hace pings (paquetes ICMP) a `1.1.1.1` (Cloudflare), a `8.8.8.8` (Google) y a tu router para medir tu conexión. Esos servicios ven tu dirección IP como la de cualquier ping; Pulso no les manda otra cosa.
+- **Actualizaciones:** la versión de la Microsoft Store no consulta actualizaciones (las hace la Store). La versión de GitHub o winget consulta una vez al abrir la API pública de GitHub (`api.github.com`) para saber si hay una versión nueva, y descarga la actualización desde GitHub si la aceptás.
+- **Enlaces:** los botones que abren Ko-fi, GitHub o pawnio.eu abren tu navegador solo cuando los tocás.
+
+### Permisos
+Pide permisos de administrador al abrir, porque hacen falta para leer los sensores. "Iniciar con Windows" es opcional y crea una tarea programada solo si lo activás.
+
+### Copiar reporte
+Los botones "Copiar" ponen texto en tu portapapeles solo cuando los tocás. Intentan sacar tu nombre de usuario, el nombre de la PC y tu carpeta de usuario antes de copiar; revisá el texto antes de compartirlo.
+
+### Menores
+Pulso no recopila datos de nadie, tampoco de menores.
+
+### Cambios y contacto
+Si esta política cambia, se actualiza acá con su fecha. Consultas: https://github.com/011Xuca/pulso/issues
+
+## English
+
+Pulso is a Windows app that monitors your PC. It runs on your computer and **does not send your data to anyone**.
+
+### What data it uses and where it stays
+- **It reads, only to show it to you:** hardware sensors (temperatures, load, watts, disks and their SMART data), the Windows event log, connected USB devices, the names of processes and the titles of windows that come to the front (to warn you when something takes focus away from a game), and the performance of the game you are using.
+- **What it saves stays on your PC**, in the `Documents\Pulso` folder (logs, settings and session reports). Those files can include program names and window titles. You can delete them whenever you want.
+- There is no account, advertising, usage analytics or telemetry.
+
+### Internet connections
+- **Latency:** it sends pings (ICMP packets) to `1.1.1.1` (Cloudflare), `8.8.8.8` (Google) and your router to measure your connection. Those services see your IP address like any ping; Pulso sends them nothing else.
+- **Updates:** the Microsoft Store version does not check for updates (the Store does). The GitHub or winget version checks once on startup the public GitHub API (`api.github.com`) to see if there is a new version, and downloads the update from GitHub if you accept it.
+- **Links:** the buttons that open Ko-fi, GitHub or pawnio.eu open your browser only when you click them.
+
+### Permissions
+It asks for administrator rights on startup, because they are needed to read the sensors. "Start with Windows" is optional and creates a scheduled task only if you turn it on.
+
+### Copy report
+The "Copy" buttons put text on your clipboard only when you click them. They try to remove your user name, the PC name and your user folder before copying; check the text before sharing it.
+
+### Children
+Pulso does not collect data from anyone, including children.
+
+### Changes and contact
+If this policy changes, it is updated here with its date. Questions: https://github.com/011Xuca/pulso/issues

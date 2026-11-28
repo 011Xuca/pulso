@@ -14,6 +14,7 @@ namespace Xuca
     {
         // ---------- Umbrales (todo lo que decide si algo es un "problema") ----------
         public const int MinSegundos = 20;          // corridas mas cortas no se resumen (abrir y cerrar el juego no es una prueba)
+        public const int MinSegundosAuto = 60;      // las automaticas, menos de 1 minuto de juego: abrir el juego para un parche no es una sesion
         const double PausaMs = 1000;                // un cuadro de mas de 1 s es pausa, carga o juego minimizado: no cuenta
         const double TironFactor = 2.5;             // tiron (stutter): un cuadro que tarda mas de 2.5 veces la mediana...
         const double TironMinMs = 25;               // ...y al menos 25 ms (a 300 FPS, 2.5 veces la mediana son 8 ms: no se nota)
@@ -47,11 +48,13 @@ namespace Xuca
 
         static string T(string es, string en) { return Modulo.T(es, en); }
 
-        public static void Empezar(string nombreJuego)
+        static bool auto;   // la empezo la grabacion automatica (Ajustes), no el boton
+
+        public static void Empezar(string nombreJuego, bool automatica)
         {
             lock (lk)
             {
-                corriendo = true; juego = nombreJuego ?? ""; inicio = DateTime.Now;
+                corriendo = true; juego = nombreJuego ?? ""; inicio = DateTime.Now; auto = automatica;
                 cuadros = new Dictionary<uint, Dictionary<ulong, List<float>>>();
                 ultimos = new Dictionary<uint, Dictionary<ulong, double>>();
                 muestras = new List<Punto>(); eventos = new List<string>();
@@ -136,20 +139,34 @@ namespace Xuca
                 cuadros = null; ultimos = null; muestras = null; eventos = null; frentes = null; nombres = null; rutas = null;
             }
             // El diagnostico lee WMI, el visor de eventos y los procesos (1-2 s): fuera del hilo de la ventana
-            System.Threading.ThreadPool.QueueUserWorkItem(delegate { Resumen(jg, ini, ft, ms, ev, cpu, gpu, carpeta, ruta); });
+            bool au = auto;
+            System.Threading.ThreadPool.QueueUserWorkItem(delegate { Resumen(jg, ini, ft, ms, ev, cpu, gpu, carpeta, ruta, au); });
         }
 
-        static void Resumen(string jg, DateTime ini, List<float> ft, List<Punto> ms, List<string> ev, string cpu, string gpu, string carpeta, string ruta)
+        // Se cierra Pulso con una grabacion en curso: se descarta (el reporte no llegaria a escribirse entero)
+        public static void Descartar()
+        {
+            lock (lk)
+            {
+                if (!corriendo) return;
+                corriendo = false;
+                cuadros = null; ultimos = null; muestras = null; eventos = null; frentes = null; nombres = null; rutas = null;
+            }
+        }
+
+        static void Resumen(string jg, DateTime ini, List<float> ft, List<Punto> ms, List<string> ev, string cpu, string gpu, string carpeta, string ruta, bool au)
         {
             try
             {
                 double seg = (DateTime.Now - ini).TotalSeconds;
-                if (seg < MinSegundos)
+                int min = au ? MinSegundosAuto : MinSegundos;
+                if (seg < min)
                 {
-                    if (Listo != null) Listo(T("SESIÓN: se cortó a los " + (int)seg + " s; hacen falta al menos " + MinSegundos + " s para un resumen.", "SESSION: stopped after " + (int)seg + " s; at least " + MinSegundos + " s are needed for a summary."), null);
+                    // corto = null: no suma al contador de la pestaña (no hay nada que ver)
+                    if (Listo != null) Listo(Semaforo.Marca(Nivel.Gris) + (au ? T("SESIÓN AUTOMÁTICA: ", "AUTOMATIC SESSION: ") : T("SESIÓN: ", "SESSION: ")) + T("se cortó a los " + (int)seg + " s; hacen falta al menos " + min + " s para un reporte.", "stopped after " + (int)seg + " s; at least " + min + " s are needed for a report."), null);
                     return;
                 }
-                string[] res = Resumir(jg, ini, seg, ft, ms, ev, cpu, gpu, carpeta, ruta);
+                string[] res = Resumir(jg, ini, seg, ft, ms, ev, cpu, gpu, carpeta, ruta, au);
                 if (Listo != null) Listo(res[0], res[1]);
             }
             catch (Exception ex)
@@ -190,11 +207,11 @@ namespace Xuca
             return n;
         }
 
-        static string[] Resumir(string jg, DateTime ini, double seg, List<float> todos, List<Punto> todas, List<string> ev, string cpu, string gpu, string carpeta, string ruta)
+        static string[] Resumir(string jg, DateTime ini, double seg, List<float> todos, List<Punto> todas, List<string> ev, string cpu, string gpu, string carpeta, string ruta, bool au)
         {
             CultureInfo inv = CultureInfo.InvariantCulture;
             List<string> L = new List<string>(), problemas = new List<string>(), info = new List<string>();
-            L.Add(T("SESIÓN GRABADA: ", "RECORDED SESSION: ") + (jg != "" ? jg : T("(sin app al frente)", "(no app in front)")) + " · " + Modulo.Fecha(ini) + " · " + ((int)(seg / 60)) + " min " + ((int)(seg % 60)) + " s");
+            L.Add((au ? T("SESIÓN GRABADA (automática): ", "RECORDED SESSION (automatic): ") : T("SESIÓN GRABADA: ", "RECORDED SESSION: ")) + (jg != "" ? jg : T("(sin app al frente)", "(no app in front)")) + " · " + Modulo.Fecha(ini) + " · " + ((int)(seg / 60)) + " min " + ((int)(seg % 60)) + " s");
             L.Add("");
 
             // ---- FPS (toda la corrida, sin pausas) ----
@@ -208,7 +225,8 @@ namespace Xuca
                 minutosJuego = tot / 60000.0;
                 fpsProm = ft.Count * 1000.0 / tot; ftProm = tot / ft.Count;
                 List<float> desc = new List<float>(ft); desc.Sort(); float mediana = desc[desc.Count / 2]; desc.Reverse();
-                ftMax = desc[0]; low1 = Low(desc, 0.01); low01 = Low(desc, 0.001);
+                // Con menos de 1000 cuadros el 0.1 % es menos de un cuadro: seria solo el peor, no un "low". Se muestra "-"
+                ftMax = desc[0]; low1 = Low(desc, 0.01); low01 = ft.Count >= 1000 ? Low(desc, 0.001) : double.NaN;
                 double corte = Math.Max(mediana * TironFactor, TironMinMs);
                 foreach (float x in ft) if (x > corte) tirones++;
                 L.Add(T("FPS (toda la corrida, sin pausas ni pantallas de carga de más de 1 s):", "FPS (whole run, without pauses or loading screens over 1 s):"));
@@ -217,10 +235,10 @@ namespace Xuca
                 L.Add(T("  Cuadros medidos: ", "  Frames measured: ") + ft.Count.ToString(inv) + T("   ·   tirones (cuadros de más de ", "   ·   stutters (frames over ") + F0(corte) + " ms): " + tirones);
                 double porMin = minutosJuego > 0 ? tirones / minutosJuego : 0;
                 if (porMin > TironesPorMinuto)
-                    problemas.Add(T("Tirones: " + tirones + " cuadros tardaron más de " + F0(corte) + " ms (" + F1(porMin) + " por minuto). Se sienten como saltos aunque el promedio sea alto. Suelen ser compilación de shaders, el disco, la RAM llena o algo de fondo.",
+                    problemas.Add(Semaforo.Marca(Nivel.Amarillo) + T("Tirones: " + tirones + " cuadros tardaron más de " + F0(corte) + " ms (" + F1(porMin) + " por minuto). Se sienten como saltos aunque el promedio sea alto. Suelen ser compilación de shaders, el disco, la RAM llena o algo de fondo.",
                                     "Stutter: " + tirones + " frames took more than " + F0(corte) + " ms (" + F1(porMin) + " per minute). They feel like hitches even if the average is high. Usually shader compilation, the drive, full RAM or something in the background."));
                 if (low1 < fpsProm * LowVsPromedio)
-                    problemas.Add(T("FPS muy desparejos: el 1 % low (" + F0(low1) + ") es menos de la mitad del promedio (" + F0(fpsProm) + ").",
+                    problemas.Add(Semaforo.Marca(Nivel.Amarillo) + T("FPS muy desparejos: el 1 % low (" + F0(low1) + ") es menos de la mitad del promedio (" + F0(fpsProm) + ").",
                                     "Very uneven FPS: the 1% low (" + F0(low1) + ") is less than half the average (" + F0(fpsProm) + ")."));
             }
             else
@@ -275,19 +293,19 @@ namespace Xuca
             int gpuTerm = Frenadas(ms, delegate (Punto m) { return m.GpuMhz; }, delegate (Punto m) { return m.GpuU; }, delegate (Punto m) { return m.GpuT; }, TempPeligro, true);
             int gpuPot = Frenadas(ms, delegate (Punto m) { return m.GpuMhz; }, delegate (Punto m) { return m.GpuU; }, delegate (Punto m) { return m.GpuT; }, TempPeligro, false);
             if (cpuTerm >= MinMuestrasThrottle)
-                problemas.Add(T("Throttling térmico del procesador: durante " + cpuTerm + " s estuvo a " + F0(limCpu) + " °C o más y bajó su frecuencia más de un 15 %. Limpiá el cooler, revisá la pasta térmica y el flujo de aire.",
+                problemas.Add(Semaforo.Marca(Nivel.Rojo) + T("Throttling térmico del procesador: durante " + cpuTerm + " s estuvo a " + F0(limCpu) + " °C o más y bajó su frecuencia más de un 15 %. Limpiá el cooler, revisá la pasta térmica y el flujo de aire.",
                                 "CPU thermal throttling: for " + cpuTerm + " s it was at " + F0(limCpu) + " °C or more and dropped its clock by over 15 %. Clean the cooler, check the thermal paste and airflow."));
             else if (Max(cT) >= limCpu)
-                problemas.Add(T("El procesador llegó a " + F0(Max(cT)) + " °C (zona de peligro desde " + F0(limCpu) + " °C), aunque no llegó a frenarse.",
+                problemas.Add(Semaforo.Marca(Nivel.Rojo) + T("El procesador llegó a " + F0(Max(cT)) + " °C (zona de peligro desde " + F0(limCpu) + " °C), aunque no llegó a frenarse.",
                                 "The CPU reached " + F0(Max(cT)) + " °C (danger zone from " + F0(limCpu) + " °C), although it did not throttle."));
             if (cpuEnergia >= MinMuestrasThrottle)
-                problemas.Add(T("El procesador bajó su frecuencia más de un 15 % durante " + cpuEnergia + " s sin estar caliente: límite de energía (plan de energía, BIOS o notebook a batería).",
+                problemas.Add(Semaforo.Marca(Nivel.Amarillo) + T("El procesador bajó su frecuencia más de un 15 % durante " + cpuEnergia + " s sin estar caliente: límite de energía (plan de energía, BIOS o notebook a batería).",
                                 "The CPU dropped its clock by over 15 % for " + cpuEnergia + " s without being hot: a power limit (power plan, BIOS or laptop on battery)."));
             if (gpuTerm >= MinMuestrasThrottle)
-                problemas.Add(T("Throttling térmico de la placa de video: durante " + gpuTerm + " s estuvo a " + F0(TempPeligro) + " °C o más y bajó su frecuencia más de un 15 %.",
+                problemas.Add(Semaforo.Marca(Nivel.Rojo) + T("Throttling térmico de la placa de video: durante " + gpuTerm + " s estuvo a " + F0(TempPeligro) + " °C o más y bajó su frecuencia más de un 15 %.",
                                 "Graphics card thermal throttling: for " + gpuTerm + " s it was at " + F0(TempPeligro) + " °C or more and dropped its clock by over 15 %."));
             else if (Max(gT) >= TempPeligro)
-                problemas.Add(T("La placa de video llegó a " + F0(Max(gT)) + " °C (zona de peligro desde " + F0(TempPeligro) + " °C).",
+                problemas.Add(Semaforo.Marca(Nivel.Rojo) + T("La placa de video llegó a " + F0(Max(gT)) + " °C (zona de peligro desde " + F0(TempPeligro) + " °C).",
                                 "The graphics card reached " + F0(Max(gT)) + " °C (danger zone from " + F0(TempPeligro) + " °C)."));
             // Sin temperatura real del CPU: indicio de que se freno (lo que dice Windows; no es una temperatura). Suma al throttling.
             int cpuIndicio = 0;
@@ -298,7 +316,7 @@ namespace Xuca
                 foreach (Punto m in ms)
                     if (m.CpuU.HasValue && m.CpuU.Value >= CargaAlta && ((m.CpuLim.HasValue && m.CpuLim.Value < 90) || (refMhz > 0 && m.CpuMhz.HasValue && m.CpuMhz.Value < refMhz * CaidaReloj))) cpuIndicio++;
                 if (cpuIndicio >= MinMuestrasThrottle && cpuTerm + cpuEnergia < MinMuestrasThrottle)
-                    problemas.Add(T("Indicio de que el procesador se frenó durante " + cpuIndicio + " s con carga alta (Windows informó un límite de rendimiento o la frecuencia cayó más de un 15 %). No es una temperatura: puede ser calor o un límite de energía; la temperatura del procesador " + sinDriver + ".",
+                    problemas.Add(Semaforo.Marca(Nivel.Amarillo) + T("Indicio de que el procesador se frenó durante " + cpuIndicio + " s con carga alta (Windows informó un límite de rendimiento o la frecuencia cayó más de un 15 %). No es una temperatura: puede ser calor o un límite de energía; la temperatura del procesador " + sinDriver + ".",
                                     "Hint that the CPU throttled for " + cpuIndicio + " s under high load (Windows reported a performance limit or the clock dropped by over 15 %). This is not a temperature: it may be heat or a power limit; the CPU temperature " + sinDriver + "."));
                 else cpuIndicio = 0;
             }
@@ -308,19 +326,20 @@ namespace Xuca
             double gProm = Prom(gU), nProm = Prom(nMax);
             // CPU contra GPU: lo dice "CUELLO DE BOTELLA" (Sesion.cs), con mas datos
             if (Max(ram) >= RamLlena)
-                problemas.Add(T("La RAM llegó al " + F0(Max(ram)) + " %: con la memoria casi llena Windows empieza a usar el disco, y eso da tirones.",
+                problemas.Add(Semaforo.Marca(MonitorPC.NivelRam(Max(ram))) + T("La RAM llegó al " + F0(Max(ram)) + " %: con la memoria casi llena Windows empieza a usar el disco, y eso da tirones.",
                                 "RAM reached " + F0(Max(ram)) + " %: with memory almost full, Windows starts using the drive, which causes stutter."));
             if (ev.Count > 0)
             {
-                problemas.Add(T("Durante la prueba hubo avisos que pudieron ensuciarla:", "During the run there were alerts that may have spoiled it:"));
+                problemas.Add(Semaforo.Marca(Nivel.Amarillo) + T("Durante la prueba hubo avisos que pudieron ensuciarla:", "During the run there were alerts that may have spoiled it:"));
                 foreach (string e in ev) problemas.Add("    " + e);
             }
 
             L.Add("");
             L.Add(T("PROBLEMAS ENCONTRADOS:", "PROBLEMS FOUND:"));
-            if (problemas.Count == 0) L.Add(T("  Ninguno con los datos que hay.", "  None with the available data."));
+            if (problemas.Count == 0) L.Add("  " + Semaforo.Marca(Nivel.Verde) + T("Ninguno con los datos que hay.", "None with the available data."));
             foreach (string p in problemas) L.Add(p.StartsWith("    ") ? p : "  - " + p);
-            if (info.Count > 0) { L.Add(""); L.Add(T("PARA TENER EN CUENTA:", "GOOD TO KNOW:")); foreach (string p in info) L.Add("  - " + p); }
+            if (info.Count > 0) { L.Add(""); L.Add(T("PARA TENER EN CUENTA:", "GOOD TO KNOW:")); foreach (string p in info) L.Add("  - " + Semaforo.Marca(Nivel.Gris) + p); }
+            string cuello = "";
             {
                 Diagnostico.Datos d = new Diagnostico.Datos();
                 d.Fps = fpsProm; d.Low1 = low1; d.Tirones = tirones; d.Minutos = minutosJuego; d.Ruta = ruta;
@@ -330,7 +349,11 @@ namespace Xuca
                 d.VramMax = Max(vram); d.VramTotal = Max(vramTot); d.PagProm = Prom(pag); d.PagMax = Max(pag);
                 d.GpuNombre = gpu; d.Problemas = problemas.Count;
                 L.AddRange(Diagnostico.Armar(d));
+                cuello = d.Cuello;
             }
+            // Lo primero que se lee: el veredicto en una linea (con lo que ya calcularon el reporte y el diagnostico)
+            string veredicto = Veredicto(fpsProm, low1, problemas, cuello);
+            L.Insert(0, veredicto);
 
             // ---- Guardar y comparar con la corrida anterior del mismo juego ----
             string dir = Path.Combine(carpeta, "benchmarks"), csv = Path.Combine(dir, "benchmarks.csv"), comp = null, txt = null;
@@ -352,9 +375,33 @@ namespace Xuca
             string texto = string.Join("\r\n", L.ToArray());
             if (txt != null) { try { File.WriteAllText(txt, texto + "\r\n", Encoding.UTF8); } catch { } }
 
-            string corto = jg + ": " + (double.IsNaN(fpsProm) ? T("sin FPS", "no FPS") : F0(fpsProm) + T(" FPS promedio, 1 % low ", " FPS average, 1% low ") + F0(low1))
-                + " · " + (problemas.Count == 0 ? T("sin problemas", "no problems") : problemas.Count + T(" problema(s): mirá Sesión", " problem(s): see Session"));
+            string corto = jg + ": " + veredicto.Substring(Semaforo.Marca(Nivel.Gris).Length);
             return new string[] { texto, corto };
+        }
+
+        // El veredicto: ■ si hubo algun problema rojo; ▲ si hubo cuello de botella (CPU, VRAM, RAM o disco) o algun aviso;
+        // ○ si no se midieron FPS; ● estable. Siempre con los FPS si los hay.
+        internal static string Veredicto(double fps, double low1, List<string> problemas, string cuello)
+        {
+            string fpsTxt = double.IsNaN(fps) ? "" : F0(fps) + T(" FPS promedio, 1 % low ", " FPS average, 1% low ") + F0(low1);
+            string conFps = fpsTxt != "" ? " (" + fpsTxt + ")" : "";
+            string rojo = problemas.Find(delegate (string p) { return p.StartsWith(Semaforo.Marca(Nivel.Rojo)); });
+            string amarillo = problemas.Find(delegate (string p) { return p.StartsWith(Semaforo.Marca(Nivel.Amarillo)); });
+            if (rojo != null) return Semaforo.Marca(Nivel.Rojo) + T("Con fallas: ", "Failures: ") + Corto(rojo) + conFps;
+            if (!string.IsNullOrEmpty(cuello)) return Semaforo.Marca(Nivel.Amarillo) + T("Cuello de botella ", "Bottleneck ") + cuello + conFps;
+            if (amarillo != null) return Semaforo.Marca(Nivel.Amarillo) + T("Con avisos: ", "Warnings: ") + Corto(amarillo) + conFps;
+            if (fpsTxt == "") return Semaforo.Marca(Nivel.Gris) + T("Sin FPS medidos; los sensores no muestran problemas.", "No FPS measured; the sensors show no problems.");
+            return Semaforo.Marca(Nivel.Verde) + T("Estable: ", "Stable: ") + fpsTxt;
+        }
+
+        // La primera parte de un problema (hasta ": ", " (" o ". "), sin la marca: entra en una linea
+        static string Corto(string p)
+        {
+            string s = p.Substring(Semaforo.Marca(Nivel.Gris).Length);
+            int c = s.Length;
+            foreach (string sep in new string[] { ": ", " (", ". " }) { int i = s.IndexOf(sep, StringComparison.Ordinal); if (i > 0 && i < c) c = i; }
+            s = s.Substring(0, c);
+            return s.Length > 90 ? s.Substring(0, 87) + "..." : s;
         }
 
         // Compara con la ultima corrida del mismo juego en el CSV (si hay)
@@ -367,7 +414,7 @@ namespace Xuca
                 string[] c = lineas[i].Split(';');
                 if (c.Length < 5 || c[1] != jg.Replace(";", ",")) continue;
                 double f0, l0;
-                if (!double.TryParse(c[3], NumberStyles.Float, CultureInfo.InvariantCulture, out f0) || f0 <= 0) return null;
+                if (!double.TryParse(c[3], NumberStyles.Float, CultureInfo.InvariantCulture, out f0) || f0 <= 0) continue;   // esa no midio FPS ("-"): se compara con la anterior que si
                 string r = T("COMPARADO CON LA CORRIDA ANTERIOR (", "COMPARED WITH THE PREVIOUS RUN (") + c[0] + "):  FPS " + Delta(fps, f0);
                 if (double.TryParse(c[4], NumberStyles.Float, CultureInfo.InvariantCulture, out l0) && l0 > 0 && !double.IsNaN(low1)) r += "   ·   1 % low " + Delta(low1, l0);
                 return r;

@@ -32,6 +32,47 @@ namespace Xuca
     // ---------- Datos simples (sin nada de LibreHardwareMonitor: los puede usar cualquier parte de la app) ----------
     public enum Nivel { Gris, Verde, Amarillo, Rojo }
 
+    // Semaforo de severidad de toda la app (paneles de hardware y texto de cada pestaña): Verde = bien, Amarillo = aviso o
+    // posible falla, Rojo = falla confirmada o zona de peligro, Gris = informativo / sin dato. Cada nivel tiene su marca de
+    // texto (asi no depende solo del color, y se ve igual en el registro y al copiar) y su color segun el tema, con
+    // contraste de al menos 4.5:1 contra el fondo de las tarjetas (blanco o #1C2027).
+    public static class Semaforo
+    {
+        // En el orden del enum. Las cuatro estan en Consolas (la letra del texto): ✔/✖ no, y saldrian como cuadraditos.
+        public static readonly char[] Marcas = { '○', '●', '▲', '■' };
+        public static string Marca(Nivel n) { return Marcas[(int)n] + " "; }
+        public static Nivel De(char marca) { int i = Array.IndexOf(Marcas, marca); return i < 0 ? Nivel.Gris : (Nivel)i; }
+        public static string Palabra(Nivel n)
+        {
+            switch (n)
+            {
+                case Nivel.Verde: return "OK";
+                case Nivel.Amarillo: return Modulo.T("aviso / posible falla", "warning / possible failure");
+                case Nivel.Rojo: return Modulo.T("falla", "failure");
+            }
+            return Modulo.T("informativo", "info");
+        }
+        public static System.Drawing.Color Color(Nivel n, bool oscuro)
+        {
+            switch (n)
+            {
+                case Nivel.Verde: return oscuro ? System.Drawing.Color.FromArgb(74, 222, 128) : System.Drawing.Color.FromArgb(21, 128, 61);
+                case Nivel.Amarillo: return oscuro ? System.Drawing.Color.FromArgb(250, 204, 21) : System.Drawing.Color.FromArgb(161, 98, 7);
+                case Nivel.Rojo: return oscuro ? System.Drawing.Color.FromArgb(248, 113, 113) : System.Drawing.Color.FromArgb(185, 28, 28);
+            }
+            return oscuro ? System.Drawing.Color.FromArgb(150, 160, 175) : System.Drawing.Color.FromArgb(107, 114, 128);
+        }
+        // "● OK   ▲ aviso / posible falla   ■ falla   ○ informativo": arriba del texto de cada pestaña con avisos
+        public static string Leyenda()
+        {
+            string s = "";
+            foreach (Nivel n in new Nivel[] { Nivel.Verde, Nivel.Amarillo, Nivel.Rojo, Nivel.Gris }) s += (s == "" ? "" : "   ") + Marca(n) + Palabra(n);
+            return s;
+        }
+        // El peor de dos niveles (Gris cuenta como el mas leve)
+        public static Nivel Peor(Nivel a, Nivel b) { return (int)a >= (int)b ? a : b; }
+    }
+
     public class Dato { public string Grupo, Nombre, Valor, Pico; }
     public class Ventilador { public string Nombre; public float Rpm, MaxRpm; }
     public class Disco
@@ -39,6 +80,7 @@ namespace Xuca
         public string Nombre; public float? Temp, TempMax, TempAviso, TempCritica, Vida, Lleno, EscritoGB, Horas, Actividad;
         // Sin % de vida (HDD): estado calculado con atributos SMART reales (SmartAta) y su detalle
         public string Estado = "", EstadoDetalle = ""; public Nivel NivelEstado = Nivel.Gris;
+        public double? Salud;   // HDD: % de salud ESTIMADO por SMART (SmartAta.SaludHdd), no un dato del fabricante
     }
     // Disco fisico segun Windows (sin drivers): tipo y bus (NVMe, SSD SATA, HDD, USB), salud SMART y velocidad en vivo
     public class DiscoFisico { public int Numero; public string Nombre = "", Tipo = "", Salud = "", Letras = ""; public Nivel NivelSalud = Nivel.Gris; public bool Lento; public double LeeMBs = -1, EscribeMBs = -1; }
@@ -440,7 +482,7 @@ namespace Xuca
                 Disco d = L.Discos.Find(delegate (Disco x) { return MismoDisco(x.Nombre, s.Nombre); });
                 if (d == null) { d = new Disco(); d.Nombre = s.Nombre; L.Discos.Add(d); }
                 if (d.Vida.HasValue) continue;   // SSD con su propio % de vida: alcanza con eso
-                d.Estado = s.Estado; d.NivelEstado = s.Nivel; d.EstadoDetalle = s.Detalle;
+                d.Estado = s.Estado; d.NivelEstado = s.Nivel; d.EstadoDetalle = s.Detalle; d.Salud = s.Salud;
                 if (!d.Temp.HasValue) d.Temp = s.Temp;
                 if (!d.EscritoGB.HasValue) d.EscritoGB = s.EscritoGB;
             }
@@ -666,7 +708,7 @@ namespace Xuca
             if (que.Count == 0) return;
             if (juego != "") que.Add(T("Pasó mientras corría " + juego + ".", "It happened while " + juego + " was running."));
             que.Add(T("Lo pueden cambiar Windows, un juego o un programa de la placa o de la notebook.", "Windows, a game or a motherboard or laptop utility can change it."));
-            Aviso(CAT_CPU, T("CPU: CAMBIÓ LA ENERGÍA", "CPU: POWER SETTING CHANGED"), que, null, "", 0);
+            Aviso("hw_energia", CAT_CPU, T("CPU: CAMBIÓ LA ENERGÍA", "CPU: POWER SETTING CHANGED"), que, null, "", 0, Nivel.Gris);
         }
 
         // GUID del plan activo y su nombre (el mismo que muestra Windows), o null si la API no esta
@@ -1134,10 +1176,10 @@ namespace Xuca
                     probar.Add(T("Si es un cooler de stock (el que viene en la caja), en juegos pesados suele quedarse corto.", "If it is a stock cooler (the one in the box), it often falls short in heavy games."));
                     if (L.CpuNombre.IndexOf("Ryzen", StringComparison.OrdinalIgnoreCase) >= 0)
                         probar.Add(T("En Ryzen, un undervolt con Curve Optimizer (en la BIOS, empezando por -10) baja mucho la temperatura sin perder rendimiento.", "On Ryzen, an undervolt with Curve Optimizer (in the BIOS, starting at -10) lowers temperature a lot without losing performance."));
-                    Aviso(CAT_CPU, T("CPU: AL LÍMITE DE TEMPERATURA", "CPU: AT ITS TEMPERATURE LIMIT"), que, probar, ctx, 1);
+                    Aviso("hw_temp", CAT_CPU, T("CPU: AL LÍMITE DE TEMPERATURA", "CPU: AT ITS TEMPERATURE LIMIT"), que, probar, ctx, 1);
                     r.UltimoAviso = DateTime.Now; r.Avisada = true;
                 }
-                else if (c == -1 && r.Avisada) Volvio(CAT_CPU, T("CPU: volvió a una temperatura normal", "CPU: temperature back to normal"), r, Gc(t));
+                else if (c == -1 && r.Avisada) Volvio("hw_temp", CAT_CPU, T("CPU: volvió a una temperatura normal", "CPU: temperature back to normal"), r, Gc(t));
 
                 // Caliente mucho rato: 90 °C o mas durante 3 minutos seguidos (sin llegar a su limite, que avisa aparte)
                 Regla rc = R("cpu_caliente");
@@ -1154,7 +1196,7 @@ namespace Xuca
                     List<string> probar = new List<string>();
                     probar.Add(T("Revisá que el gabinete tenga buena entrada y salida de aire, y que el cooler no esté lleno de polvo.", "Check the case has good air intake and exhaust, and the cooler is not full of dust."));
                     probar.Add(T("Si no estás jugando y pasa igual, fijate qué programa lo usa (arriba).", "If you are not gaming and it still happens, check which program uses it (above)."));
-                    Aviso(CAT_CPU, T("CPU: MUY CALIENTE HACE RATO", "CPU: VERY HOT FOR A WHILE"), que, probar, ctx, 1);
+                    Aviso("hw_temp", CAT_CPU, T("CPU: MUY CALIENTE HACE RATO", "CPU: VERY HOT FOR A WHILE"), que, probar, ctx, 1);
                     rc.UltimoAviso = DateTime.Now;
                 }
 
@@ -1173,7 +1215,7 @@ namespace Xuca
                         List<string> probar = new List<string>();
                         probar.Add(T("Apagá la PC y fijate que el cable del ventilador esté bien enchufado en CPU_FAN y que nada lo trabe.", "Turn off the PC and check the fan cable is properly plugged into CPU_FAN and nothing blocks it."));
                         probar.Add(T("Si usás refrigeración líquida, fijate que la bomba funcione.", "If you use liquid cooling, check the pump works."));
-                        Aviso(CAT_CPU, T("CPU: VENTILADOR PARADO", "CPU: FAN STOPPED"), que, probar, ctx, 1);
+                        Aviso("hw_ventilador", CAT_CPU, T("CPU: VENTILADOR PARADO", "CPU: FAN STOPPED"), que, probar, ctx, 1);
                         rf.UltimoAviso = DateTime.Now;
                     }
                     break;
@@ -1205,7 +1247,7 @@ namespace Xuca
                     List<string> probar = new List<string>();
                     probar.Add(T("Revisá el plan de energía (abajo) y que la notebook esté enchufada.", "Check the power plan (below) and that the laptop is plugged in."));
                     probar.Add(T("Limpiá el polvo del cooler y fijate que el ventilador del procesador gire.", "Clean the dust from the cooler and check that the CPU fan spins."));
-                    Aviso(CAT_CPU, T("CPU: INDICIO DE QUE SE ESTÁ FRENANDO", "CPU: HINT THAT IT IS THROTTLING"), que, probar, ctx, 1);
+                    Aviso("hw_throttle", CAT_CPU, T("CPU: INDICIO DE QUE SE ESTÁ FRENANDO", "CPU: HINT THAT IT IS THROTTLING"), que, probar, ctx, 1, Nivel.Amarillo);
                     ri.UltimoAviso = DateTime.Now;
                 }
             }
@@ -1228,10 +1270,10 @@ namespace Xuca
                     probar.Add(T("Fijate que el gabinete tenga ventiladores que metan aire frío y saquen el caliente.", "Check the case has fans bringing cold air in and pushing hot air out."));
                     if (L.GpuFanPct.HasValue && L.GpuFanPct.Value < 60) probar.Add(T("Los ventiladores no estaban al máximo: una curva más agresiva (MSI Afterburner) la enfría.", "The fans were not at maximum: a more aggressive curve (MSI Afterburner) cools it down."));
                     probar.Add(T("Limitar los FPS (por ejemplo a la frecuencia de tu monitor) baja mucho la temperatura.", "Capping FPS (for example to your monitor's refresh rate) lowers temperature a lot."));
-                    Aviso(CAT_GPU, T("GPU: TEMPERATURA ALTA", "GPU: HIGH TEMPERATURE"), que, probar, ctx, 1);
+                    Aviso("hw_temp", CAT_GPU, T("GPU: TEMPERATURA ALTA", "GPU: HIGH TEMPERATURE"), que, probar, ctx, 1);
                     r.UltimoAviso = DateTime.Now; r.Avisada = true;
                 }
-                else if (c == -1 && r.Avisada) Volvio(CAT_GPU, T("GPU: volvió a una temperatura normal", "GPU: temperature back to normal"), r, Gc(t));
+                else if (c == -1 && r.Avisada) Volvio("hw_temp", CAT_GPU, T("GPU: volvió a una temperatura normal", "GPU: temperature back to normal"), r, Gc(t));
 
                 // Ventiladores parados con la placa caliente (con poca carga es normal que paren: modo 0 RPM)
                 if (L.GpuFanRpm.HasValue)
@@ -1246,7 +1288,7 @@ namespace Xuca
                         List<string> probar = new List<string>();
                         probar.Add(T("Si tenés una curva de ventiladores (MSI Afterburner u otro), revisala o sacala.", "If you have a fan curve (MSI Afterburner or other), check it or remove it."));
                         probar.Add(T("Con la PC apagada, girá los ventiladores con el dedo: si están duros o hacen ruido, están gastados.", "With the PC off, spin the fans with your finger: if they are stiff or noisy, they are worn out."));
-                        Aviso(CAT_GPU, T("GPU: VENTILADORES PARADOS", "GPU: FANS STOPPED"), que, probar, ctx, 1);
+                        Aviso("hw_ventilador", CAT_GPU, T("GPU: VENTILADORES PARADOS", "GPU: FANS STOPPED"), que, probar, ctx, 1);
                         rf.UltimoAviso = DateTime.Now;
                     }
                 }
@@ -1262,7 +1304,7 @@ namespace Xuca
                     List<string> probar = new List<string>();
                     probar.Add(T("Limpiá el polvo y mejorá la ventilación del gabinete.", "Clean the dust and improve case airflow."));
                     probar.Add(T("Si el hot spot está más de 25 °C por encima del núcleo, la pasta térmica o las almohadillas están gastadas: conviene cambiarlas (o llevarla a un técnico).", "If the hot spot is more than 25 °C above the core, the thermal paste or pads are worn out: replace them (or take it to a technician)."));
-                    Aviso(CAT_GPU, T("GPU: HOT SPOT MUY ALTO", "GPU: HOT SPOT TOO HIGH"), que, probar, ctx, 1);
+                    Aviso("hw_temp", CAT_GPU, T("GPU: HOT SPOT MUY ALTO", "GPU: HOT SPOT TOO HIGH"), que, probar, ctx, 1);
                     r.UltimoAviso = DateTime.Now;
                 }
                 // Diferencia hot spot - nucleo (lo normal es 10-20 °C): si es muy grande, la pasta o el montaje estan mal
@@ -1279,7 +1321,7 @@ namespace Xuca
                         que.Add(T("Una diferencia así casi siempre es pasta térmica seca o mal repartida, o el disipador que no apoya parejo.", "A gap like that is almost always dried or badly spread thermal paste, or the heatsink not sitting evenly."));
                         List<string> probar = new List<string>();
                         probar.Add(T("Cambiar la pasta térmica de la placa (si no sabés cómo, un técnico lo hace rápido). Si está en garantía, reclamala.", "Replace the card's thermal paste (if you do not know how, a technician does it quickly). If under warranty, claim it."));
-                        Aviso(CAT_GPU, T("GPU: HOT SPOT MUY SEPARADO DEL NÚCLEO", "GPU: HOT SPOT FAR ABOVE CORE"), que, probar, ctx, 1);
+                        Aviso("hw_temp", CAT_GPU, T("GPU: HOT SPOT MUY SEPARADO DEL NÚCLEO", "GPU: HOT SPOT FAR ABOVE CORE"), que, probar, ctx, 1, Nivel.Amarillo);
                         rd.UltimoAviso = DateTime.Now;
                     }
                 }
@@ -1294,7 +1336,7 @@ namespace Xuca
                     que.Add(T("La memoria de la placa de video (VRAM) llegó a " + Gc(L.GpuMemTemp) + ". Cerca de 110 °C se frena y puede dar artefactos o cuelgues.", "The graphics card memory (VRAM) reached " + Gc(L.GpuMemTemp) + ". Near 110 °C it throttles and can cause artifacts or crashes."));
                     List<string> probar = new List<string>();
                     probar.Add(T("Mejorá la ventilación. Si pasa seguido, las almohadillas térmicas de la memoria están gastadas (es común en placas con GDDR6X).", "Improve airflow. If it happens often, the memory thermal pads are worn (common on GDDR6X cards)."));
-                    Aviso(CAT_GPU, T("GPU: MEMORIA MUY CALIENTE", "GPU: MEMORY TOO HOT"), que, probar, ctx, 1);
+                    Aviso("hw_temp", CAT_GPU, T("GPU: MEMORIA MUY CALIENTE", "GPU: MEMORY TOO HOT"), que, probar, ctx, 1);
                     r.UltimoAviso = DateTime.Now;
                 }
             }
@@ -1311,7 +1353,7 @@ namespace Xuca
                     List<string> probar = new List<string>();
                     probar.Add(T("Apagá la PC y desenchufala. Sacá y volvé a meter el conector hasta el fondo (que haga clic), sin doblar el cable cerca del conector.", "Turn off and unplug the PC. Remove and re-insert the connector fully (until it clicks), without bending the cable near the connector."));
                     probar.Add(T("Fijate que el conector no esté marrón o derretido. Si lo está, no la uses y reclamá garantía.", "Check the connector is not brown or melted. If it is, do not use it and claim warranty."));
-                    Aviso(CAT_GPU, T("GPU: CONECTOR DE ENERGÍA SOBRECARGADO", "GPU: POWER CONNECTOR OVERLOADED"), que, probar, ctx, 1);
+                    Aviso("hw_conector", CAT_GPU, T("GPU: CONECTOR DE ENERGÍA SOBRECARGADO", "GPU: POWER CONNECTOR OVERLOADED"), que, probar, ctx, 1);
                     r.UltimoAviso = DateTime.Now;
                 }
             }
@@ -1328,7 +1370,7 @@ namespace Xuca
                     List<string> probar = new List<string>();
                     probar.Add(T("Bajá la calidad de texturas un nivel (es lo que más VRAM usa). También ayuda bajar la resolución o apagar el trazado de rayos.", "Lower texture quality one step (it uses the most VRAM). Lowering resolution or turning off ray tracing also helps."));
                     probar.Add(T("Cerrá el navegador y Discord mientras jugás: también usan VRAM.", "Close the browser and Discord while gaming: they also use VRAM."));
-                    Aviso(CAT_GPU, T("GPU: VRAM LLENA", "GPU: VRAM FULL"), que, probar, ctx, 1);
+                    Aviso("hw_memoria", CAT_GPU, T("GPU: VRAM LLENA", "GPU: VRAM FULL"), que, probar, ctx, 1, Nivel.Amarillo);
                     r.UltimoAviso = DateTime.Now;
                 }
             }
@@ -1349,10 +1391,10 @@ namespace Xuca
                     List<string> probar = new List<string>();
                     probar.Add(T("Cerrá lo que no uses (sobre todo pestañas del navegador). Si uno solo ocupa muchísimo, puede tener una pérdida de memoria: reinicialo.", "Close what you do not use (especially browser tabs). If one alone uses a huge amount, it may have a memory leak: restart it."));
                     if (L.RamTotalGB < 15) probar.Add(T("Con " + L.RamTotalGB.ToString("0", CultureInfo.InvariantCulture) + " GB hoy se queda corta para jugar: 16 GB es lo mínimo recomendado, 32 GB lo cómodo.", "With " + L.RamTotalGB.ToString("0", CultureInfo.InvariantCulture) + " GB it falls short for gaming today: 16 GB is the recommended minimum, 32 GB is comfortable."));
-                    Aviso(CAT_RAM, T("RAM: CASI LLENA", "RAM: ALMOST FULL"), que, probar, ctx, 1);
+                    Aviso("hw_memoria", CAT_RAM, T("RAM: CASI LLENA", "RAM: ALMOST FULL"), que, probar, ctx, 1);
                     r.UltimoAviso = DateTime.Now; r.Avisada = true;
                 }
-                else if (c == -1 && r.Avisada) Volvio(CAT_RAM, T("RAM: volvió a lo normal", "RAM: back to normal"), r, (int)L.RamUso + " %");
+                else if (c == -1 && r.Avisada) Volvio("hw_memoria", CAT_RAM, T("RAM: volvió a lo normal", "RAM: back to normal"), r, (int)L.RamUso + " %");
             }
             if (L.DimmTemp.HasValue)
             {
@@ -1364,7 +1406,7 @@ namespace Xuca
                     que.Add(T("Los módulos de RAM llegaron a " + Gc(L.DimmTemp) + ". Por encima de 85 °C empiezan los errores (cuelgues, juegos que se cierran).", "The RAM modules reached " + Gc(L.DimmTemp) + ". Above 85 °C errors start (freezes, games closing)."));
                     List<string> probar = new List<string>();
                     probar.Add(T("Que les llegue aire: un ventilador frontal o superior ayuda. Con XMP/EXPO muy exigente, bajar un poco el voltaje o la velocidad también.", "Give them airflow: a front or top fan helps. With a very demanding XMP/EXPO, lowering voltage or speed a bit helps too."));
-                    Aviso(CAT_RAM, T("RAM: MÓDULOS MUY CALIENTES", "RAM: MODULES TOO HOT"), que, probar, ctx, 1);
+                    Aviso("hw_temp", CAT_RAM, T("RAM: MÓDULOS MUY CALIENTES", "RAM: MODULES TOO HOT"), que, probar, ctx, 1);
                     r.UltimoAviso = DateTime.Now;
                 }
             }
@@ -1384,7 +1426,7 @@ namespace Xuca
                         List<string> probar = new List<string>();
                         if (f.RamXmpNivel == Nivel.Amarillo) probar.Add(T("XMP/EXPO: entrá a la BIOS (Supr o F2 al prender), buscá XMP, EXPO o DOCP, ponelo en \"Profile 1\" y guardá. Si después hay pantallazos, volvé a apagarlo.", "XMP/EXPO: enter the BIOS (Del or F2 at boot), find XMP, EXPO or DOCP, set it to \"Profile 1\" and save. If you get blue screens afterwards, turn it off again."));
                         if (f.RamCanalNivel == Nivel.Amarillo) probar.Add(T("Dual channel: usá 2 módulos iguales en las ranuras que dice el manual de la placa (casi siempre la 2 y la 4 contando desde el procesador).", "Dual channel: use 2 matching modules in the slots the motherboard manual says (almost always 2 and 4 counting from the CPU)."));
-                        Aviso(CAT_RAM, T("RAM: CONFIGURACIÓN QUE TE QUITA RENDIMIENTO", "RAM: SETUP THAT COSTS PERFORMANCE"), que, probar, "", 1);
+                        Aviso("hw_ram_config", CAT_RAM, T("RAM: CONFIGURACIÓN QUE TE QUITA RENDIMIENTO", "RAM: SETUP THAT COSTS PERFORMANCE"), que, probar, "", 1, Nivel.Amarillo);
                     }
                 }
             }
@@ -1404,7 +1446,7 @@ namespace Xuca
                                   d.Nombre + " reached " + Gc(d.Temp) + (d.TempAviso.HasValue ? " and its maker warns from " + Gc(d.TempAviso) : "") + ". At that temperature the drive throttles itself (slower reads and writes: long loads and stutters)."));
                         List<string> probar = new List<string>();
                         probar.Add(T("Si es un SSD M.2, ponele un disipador (muchas placas traen uno) y que no quede justo abajo de la placa de video.", "If it is an M.2 SSD, add a heatsink (many motherboards include one) and avoid having it right under the graphics card."));
-                        Aviso(CAT_DISCOS, T("DISCO: MUY CALIENTE", "DRIVE: TOO HOT"), que, probar, "", 1);
+                        Aviso("hw_temp", CAT_DISCOS, T("DISCO: MUY CALIENTE", "DRIVE: TOO HOT"), que, probar, "", 1);
                         r.UltimoAviso = DateTime.Now;
                     }
                 }
@@ -1422,7 +1464,26 @@ namespace Xuca
                         List<string> probar = new List<string>();
                         probar.Add(nv == Nivel.Rojo ? T("Hacé una copia de tus archivos importantes ya y pensá en reemplazarlo pronto.", "Back up your important files now and plan to replace it soon.")
                                                     : T("Todavía anda, pero tené copia de lo importante.", "It still works, but keep a backup of what matters."));
-                        Aviso(CAT_DISCOS, T("DISCO: POCA VIDA ÚTIL", "DRIVE: LOW REMAINING LIFE"), que, probar, "", 1);
+                        Aviso("hw_discos", CAT_DISCOS, T("DISCO: POCA VIDA ÚTIL", "DRIVE: LOW REMAINING LIFE"), que, probar, "", 1, nv);
+                    }
+                    else if (nv == Nivel.Verde && antes != null && antes != "Verde") App.GuardarAjuste(k, "Verde");
+                }
+                else if (d.Salud.HasValue)
+                {
+                    // HDD: la salud estimada por SMART (mismo criterio que la columna Vida útil), una vez por cada cambio de nivel
+                    Nivel nv = d.NivelEstado;
+                    string k = "pc_saludhdd_" + Regex.Replace(d.Nombre, "[^A-Za-z0-9]", "");
+                    string antes = App.Ajuste(k);
+                    if (nv != Nivel.Verde && antes != nv.ToString())
+                    {
+                        App.GuardarAjuste(k, nv.ToString());
+                        List<string> que = new List<string>();
+                        que.Add(T("La salud estimada de " + d.Nombre + " bajó a " + (int)Math.Floor(d.Salud.Value) + " % (" + d.EstadoDetalle + "). Es una estimación de Pulso con los datos SMART del disco, no una medida del fabricante.",
+                                  "The estimated health of " + d.Nombre + " dropped to " + (int)Math.Floor(d.Salud.Value) + " % (" + d.EstadoDetalle + "). It is Pulso's estimate from the drive's SMART data, not a maker's measurement."));
+                        List<string> probar = new List<string>();
+                        probar.Add(nv == Nivel.Rojo ? T("Hacé una copia de tus archivos importantes ya y pensá en reemplazarlo pronto.", "Back up your important files now and plan to replace it soon.")
+                                                    : T("Todavía anda, pero tené copia de lo importante y fijate si la cifra sigue bajando.", "It still works, but keep a backup of what matters and watch whether the number keeps dropping."));
+                        Aviso("hw_discos", CAT_DISCOS, T("DISCO: SALUD ESTIMADA BAJA", "DRIVE: LOW ESTIMATED HEALTH"), que, probar, "", 1, nv);
                     }
                     else if (nv == Nivel.Verde && antes != null && antes != "Verde") App.GuardarAjuste(k, "Verde");
                 }
@@ -1431,6 +1492,9 @@ namespace Xuca
             foreach (DiscoFisico d in f.Fisicos)
             {
                 if (d.NivelSalud == Nivel.Gris) continue;
+                // Un HDD con salud estimada ya avisa arriba (la estimacion incluye que Windows prediga falla): no se repite
+                DiscoFisico df = d;
+                if (L.Discos.Exists(delegate (Disco x) { return x.Salud.HasValue && MismoDisco(x.Nombre, df.Nombre); })) continue;
                 string k = "pc_salud_" + Regex.Replace(d.Nombre, "[^A-Za-z0-9]", "");
                 string antes = App.Ajuste(k);
                 if (d.NivelSalud == Nivel.Verde) { if (antes != null && antes != "Verde") App.GuardarAjuste(k, "Verde"); continue; }
@@ -1442,7 +1506,7 @@ namespace Xuca
                 List<string> probar = new List<string>();
                 probar.Add(T("Hacé una copia de tus archivos importantes ya.", "Back up your important files now."));
                 probar.Add(T("Configuración > Sistema > Almacenamiento > Discos y volúmenes > Propiedades muestra el detalle.", "Settings > System > Storage > Disks & volumes > Properties shows the details."));
-                Aviso(CAT_DISCOS, T("DISCO: WINDOWS DETECTA FALLAS (SMART)", "DRIVE: WINDOWS DETECTS FAILURES (SMART)"), que, probar, "", 1);
+                Aviso("hw_discos", CAT_DISCOS, T("DISCO: WINDOWS DETECTA FALLAS (SMART)", "DRIVE: WINDOWS DETECTS FAILURES (SMART)"), que, probar, "", 1, d.NivelSalud);
             }
 
             // ---------------- General: plan de ahorro de energia o notebook a bateria mientras jugas ----------------
@@ -1455,7 +1519,7 @@ namespace Xuca
                     que.Add(T("Estás jugando con el plan de energía \"" + f.Plan + "\" (ahorro): el procesador no llega a su velocidad máxima y perdés FPS.", "You are gaming with the \"" + f.Plan + "\" (power saver) power plan: the CPU does not reach its full speed and you lose FPS."));
                     List<string> probar = new List<string>();
                     probar.Add(T("Panel de control > Opciones de energía > Equilibrado o Alto rendimiento.", "Control Panel > Power Options > Balanced or High performance."));
-                    Aviso(CAT_CPU, T("CPU: PLAN DE ENERGÍA EN AHORRO", "CPU: POWER SAVER PLAN"), que, probar, "", 1);
+                    Aviso("hw_energia", CAT_CPU, T("CPU: PLAN DE ENERGÍA EN AHORRO", "CPU: POWER SAVER PLAN"), que, probar, "", 1, Nivel.Amarillo);
                 }
                 if (!bateriaAvisada && L.Bateria >= 0 && !L.Enchufada)
                 {
@@ -1464,7 +1528,7 @@ namespace Xuca
                     que.Add(T("Estás jugando a batería (" + L.Bateria + " %): la notebook limita mucho el procesador y la placa de video para durar más.", "You are gaming on battery (" + L.Bateria + " %): the laptop heavily limits the CPU and graphics card to last longer."));
                     List<string> probar = new List<string>();
                     probar.Add(T("Enchufala para jugar.", "Plug it in to play."));
-                    Aviso(CAT_CPU, T("CPU: JUGANDO A BATERÍA", "CPU: GAMING ON BATTERY"), que, probar, "", 1);
+                    Aviso("hw_energia", CAT_CPU, T("CPU: JUGANDO A BATERÍA", "CPU: GAMING ON BATTERY"), que, probar, "", 1, Nivel.Amarillo);
                 }
             }
             juegoAnterior = L.Juego;
@@ -1498,30 +1562,30 @@ namespace Xuca
             probar.Add(T("Actualizá la BIOS desde la página de soporte de tu placa madre" + (f.PlacaModelo != "" ? " (" + (f.PlacaFab + " " + f.PlacaModelo).Trim() + ")" : "") + ". Es lo más importante que podés hacer por ese procesador.",
                          "Update the BIOS from your motherboard's support page" + (f.PlacaModelo != "" ? " (" + (f.PlacaFab + " " + f.PlacaModelo).Trim() + ")" : "") + ". It is the most important thing you can do for that CPU."));
             probar.Add(T("Si ya tenés cuelgues seguidos aun con la BIOS nueva, Intel extendió la garantía de estos procesadores: reclamala.", "If you already get frequent crashes even with the new BIOS, Intel extended the warranty for these CPUs: claim it."));
-            Aviso(CAT_CPU, T("CPU: TU INTEL NECESITA UNA BIOS MÁS NUEVA", "CPU: YOUR INTEL NEEDS A NEWER BIOS"), que, probar, "", 1);
+            Aviso("hw_bios", CAT_CPU, T("CPU: TU INTEL NECESITA UNA BIOS MÁS NUEVA", "CPU: YOUR INTEL NEEDS A NEWER BIOS"), que, probar, "", 1);
         }
 
         static string GB(float mb) { return (mb / 1024f).ToString("0.0", CultureInfo.InvariantCulture) + " GB"; }
         public static string Tb(float gb) { return gb >= 1000 ? (gb / 1000f).ToString("0.0", CultureInfo.InvariantCulture) + " TB" : gb.ToString("0", CultureInfo.InvariantCulture) + " GB"; }
 
         // Cuando algo vuelve a lo normal se anota (cuanto duro y el pico), pero no suma al contador
-        void Volvio(int cat, string titulo, Regla r, string ahora)
+        void Volvio(string tipo, int cat, string titulo, Regla r, string ahora)
         {
             int seg = (int)(DateTime.Now - r.Desde).TotalSeconds;
             string dur = seg < 90 ? seg + " s" : (seg / 60) + " min";
             List<string> que = new List<string>();
             que.Add(T("Ahora está en " + ahora + ". Estuvo en rojo " + dur + (Foto.Hay(r.Pico) ? ", con un pico de " + ((int)Math.Round(r.Pico)) + (titulo.StartsWith("RAM") ? " %" : " °C") : "") + ".",
                       "It is now at " + ahora + ". It was in red for " + dur + (Foto.Hay(r.Pico) ? ", peaking at " + ((int)Math.Round(r.Pico)) + (titulo.StartsWith("RAM") ? " %" : " °C") : "") + "."));
-            Aviso(cat, titulo, que, null, "", 0);
+            Aviso(tipo, cat, titulo, que, null, "", 0, Nivel.Verde);
         }
 
         // Arma el aviso, lo guarda en su pestaña (si esta prendida) y una copia en registro_pc.txt
-        void Aviso(int cat, string titulo, List<string> que, List<string> probar, string ctx, int suma)
+        void Aviso(string tipo, int cat, string titulo, List<string> que, List<string> probar, string ctx, int suma, Nivel nv = Nivel.Rojo)
         {
             PcPestana p = Pestanas[cat];
-            if (!p.Activo) return;
+            if (!p.Activo || !Avisos.Activo(tipo, nv)) return;   // tipo = clave de Ajustes > Avisos
             List<string> L = new List<string>();
-            L.Add(titulo + ": " + Fecha(DateTime.Now));
+            L.Add(Semaforo.Marca(nv) + titulo + ": " + Fecha(DateTime.Now));
             L.Add("");
             if (que != null && que.Count > 0)
             {

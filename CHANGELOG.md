@@ -1,6 +1,32 @@
 # Changelog
 
-Everything that changed in each version of **Pulso**. The newest is on top. (Spanish version: [CHANGELOG.md](CHANGELOG.md).)
+Everything that changed in each version of **Pulso**. The newest is on top. (Spanish version: [CHANGELOG.es.md](CHANGELOG.es.md).)
+
+## v1.0.5
+
+### New
+- **Traffic light on every alert**: each alert carries a mark and a color: ● OK, ▲ warning or possible failure, ■ failure, ○ info. It shows in Errors, Session, Network, USB, Performance and hardware, with good contrast in light and dark themes.
+- **Settings → Alerts…**: choose what Pulso alerts you about (per tab) and from which level: everything, warnings and failures, or failures only. What you turn off is not recorded or counted. Everything is on by default.
+- **Settings → Tabs**: the tab switches moved from the tray menu to Settings, and a tab that is turned off no longer shows in the bar.
+- **Copy report** (in Session) and **Copy the latest** (in the other tabs): copies the alert without your user folder or the PC name, ready to paste in a forum.
+- **More useful Session**: the report starts with a one-line verdict, **Session (n)** counts reports you have not seen, and the **Record sessions automatically while gaming** option (off by default) records when you open a game from the overlay list.
+- **Network driver**: Wi-Fi or Ethernet adapter drops (for example, an Intel AX210) are grouped into a single alert with what to try.
+- **Disks**: HDD health shows as **Health 100 % (estimated)** computed from SMART, instead of just "Healthy". It measures damage, not age or wear.
+- **USB**: 3 bounces of the same device in 10 minutes turn ■ (loose port or cable).
+- **Errors**: repeated alerts say "x N in the last hour" and there is an **Open minidumps** button after a blue screen.
+
+### Changes
+- **Fairer focus alert**: it only warns if you were playing and another window came to the front without Alt+Tab, the Windows key, a click or minimizing. If you open and use another program on purpose, it does not warn. When a **Brío** option helps (Game Bar, Widgets), it suggests it.
+- **More accurate Windows errors**: blue screens Windows could not save are reported, shutting down with the power button or during sleep is no longer blamed on the power supply, corrected hardware errors are not mixed with fatal ones, more blue screen codes are explained and the texts say "hint" when the cause is not proven.
+- **Performance overlay**: the settings window has tabs (Games, Template, Show, Style & position) and opens fully even with screen zoom.
+- **BIOS**: shows version and date, without the maker's name.
+
+### Fixes
+- **0.1% low** needs at least 1000 frames (it used to be just the worst frame); in the overlay it shows "--" when there are not enough in 5 s.
+- The comparison with the previous session skips runs that did not measure FPS.
+- The diagnosis finds Windows 10 and 11 NTFS errors.
+- With the internet down, latency shows "no response" and the loss in red (it used to stay on "Measuring...").
+- Settings are no longer lost when OneDrive or the antivirus have the file locked.
 
 ## v1.0.4
 

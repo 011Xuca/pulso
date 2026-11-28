@@ -2,6 +2,32 @@
 
 Todo lo que cambió en cada versión de **Pulso**. La más nueva va arriba.
 
+## v1.0.5
+
+### Nuevo
+- **Semáforo en todos los avisos**: cada aviso lleva una marca y un color: ● OK, ▲ aviso o posible falla, ■ falla, ○ informativo. Se ve en Errores, Sesión, Red, USB, Rendimiento y hardware, con buen contraste en tema claro y oscuro.
+- **Ajustes → Avisos…**: elegís de qué te avisa Pulso (por pestaña) y desde qué nivel: todo, avisos y fallas, o solo fallas. Lo que apagás no se registra ni se cuenta. Todo viene activado.
+- **Ajustes → Pestañas**: los interruptores de las pestañas pasaron del menú de la bandeja a Ajustes, y una pestaña apagada ya no aparece en la barra.
+- **Copiar reporte** (en Sesión) y **Copiar el último** (en las demás pestañas): copia el aviso sin tu carpeta de usuario ni el nombre de la PC, listo para pegar en un foro.
+- **Sesión más útil**: el reporte empieza con un veredicto de una línea, **Sesión (n)** cuenta los reportes sin ver y la opción **Grabar sesiones solas al jugar** (apagada por defecto) graba cuando abrís un juego de la lista del overlay.
+- **Driver de red**: las caídas del adaptador Wi-Fi o Ethernet (por ejemplo, un Intel AX210) se juntan en un solo aviso con qué probar.
+- **Discos**: la salud del HDD se muestra como **Salud 100 % (estimada)** calculada con SMART, en vez de solo "Sano". Mide daño, no edad ni desgaste.
+- **USB**: 3 rebotes del mismo aparato en 10 minutos pasan a ■ (puerto o cable flojo).
+- **Errores**: los avisos repetidos dicen "x N en la última hora" y hay un botón **Abrir minidumps** cuando hubo pantallazo.
+
+### Cambios
+- **Aviso de foco más justo**: solo avisa si estabas jugando y otra ventana se puso adelante sin Alt+Tab, tecla Windows, clic ni minimizar. Si abrís y usás otro programa a propósito, no avisa. Cuando hay una opción de **Brío** que ayuda (Game Bar, Widgets), la sugiere.
+- **Errores de Windows más exactos**: se avisan los pantallazos que Windows no llegó a guardar, el apagado con el botón o en suspensión ya no se achaca a la fuente, los errores de hardware corregidos no se mezclan con los fatales, hay más códigos de pantallazo explicados y los textos dicen "indicio" cuando no hay prueba de la causa.
+- **Overlay de rendimiento**: la ventana de ajustes tiene pestañas (Juegos, Plantilla, Mostrar, Estilo y posición) y abre entera aunque uses zoom de pantalla.
+- **BIOS**: muestra versión y fecha, sin la marca del fabricante.
+
+### Arreglos
+- El **0.1 % low** necesita al menos 1000 cuadros (antes era solo el peor cuadro); en el overlay muestra "--" si no hay suficientes en 5 s.
+- La comparación con la sesión anterior salta las que no midieron FPS.
+- El diagnóstico encuentra los errores de NTFS de Windows 10 y 11.
+- Con internet caído, la latencia muestra "sin respuesta" y la pérdida en rojo (antes quedaba en "Midiendo...").
+- Los ajustes ya no se pierden si OneDrive o el antivirus tienen tomado el archivo.
+
 ## v1.0.4
 
 ### Nuevo

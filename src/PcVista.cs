@@ -66,13 +66,13 @@ namespace Xuca
             cTarj = osc ? Color.FromArgb(28, 32, 39) : Color.White;
             cLinea = osc ? Color.FromArgb(46, 52, 64) : Color.FromArgb(209, 213, 219);
             cTexto = osc ? Color.White : Color.FromArgb(17, 24, 39);
-            cGris = osc ? Color.FromArgb(150, 160, 175) : Color.FromArgb(107, 114, 128);
+            cGris = Semaforo.Color(Nivel.Gris, osc);
             cAcento = osc ? Color.FromArgb(34, 211, 238) : Color.FromArgb(8, 145, 178);
             cMarca = osc ? Color.FromArgb(74, 222, 128) : Color.FromArgb(21, 128, 61);
             cElegida = osc ? Color.FromArgb(22, 50, 35) : Color.FromArgb(220, 252, 231);
-            cVerde = osc ? Color.FromArgb(74, 222, 128) : Color.FromArgb(22, 163, 74);
-            cAmarillo = osc ? Color.FromArgb(250, 204, 21) : Color.FromArgb(180, 120, 0);
-            cRojo = osc ? Color.FromArgb(248, 113, 113) : Color.FromArgb(220, 38, 38);
+            cVerde = Semaforo.Color(Nivel.Verde, osc);
+            cAmarillo = Semaforo.Color(Nivel.Amarillo, osc);
+            cRojo = Semaforo.Color(Nivel.Rojo, osc);
             cVioleta = osc ? Color.FromArgb(192, 132, 252) : Color.FromArgb(147, 51, 234);
         }
 
@@ -410,7 +410,8 @@ namespace Xuca
             if (placa != "") info.Add(new KeyValuePair<string, Nivel>(T("Placa madre: ", "Motherboard: ") + placa, Nivel.Gris));
             if (F.BiosVersion != "" || F.BiosMarca != "")
             {
-                string b = "BIOS: " + Junta(F.BiosMarca, F.BiosVersion, F.BiosFecha.HasValue ? F.BiosFecha.Value.ToString(Modulo.Idioma == "en" ? "MM/dd/yyyy" : "dd/MM/yyyy") : "");
+                // La marca (American Megatrends, etc.) es casi igual en todas las PC: solo se muestra si no hay version
+                string b = "BIOS: " + Junta(F.BiosVersion != "" ? "" : F.BiosMarca, F.BiosVersion, F.BiosFecha.HasValue ? F.BiosFecha.Value.ToString(Modulo.Idioma == "en" ? "MM/dd/yyyy" : "dd/MM/yyyy") : "");
                 Nivel nb = Nivel.Gris;
                 if (MonitorPC.IntelConBiosVieja(F)) { b += T("  — tu Intel 13.ª/14.ª gen necesita una BIOS más nueva (ver avisos de CPU)", "  — your 13th/14th gen Intel needs a newer BIOS (see CPU alerts)"); nb = Nivel.Rojo; }
                 else if (F.BiosFecha.HasValue && (DateTime.Now - F.BiosFecha.Value).TotalDays > 730) b += T("  (tiene más de 2 años: puede haber una más nueva en la página de tu placa)", "  (over 2 years old: there may be a newer one on your motherboard's page)");
@@ -759,7 +760,7 @@ namespace Xuca
             if (L.Discos.Count == 0)
                 return Cartel(g, x, y, w, Nivel.Gris, T("No se encontraron discos con sensores de temperatura (los discos por USB no se leen).", "No drives with temperature sensors were found (USB drives are not read)."), null, null);
             string[] cab = { T("Disco", "Drive"), T("Temperatura", "Temperature"), T("Vida útil", "Life left"), T("Espacio usado", "Space used"), T("Escrito", "Written"), T("Encendido", "Powered on") };
-            float[] prop = { 0.32f, 0.16f, 0.11f, 0.15f, 0.11f, 0.15f };
+            float[] prop = { 0.27f, 0.15f, 0.18f, 0.14f, 0.11f, 0.15f };   // Vida util mas ancha: "Salud 100 % (estimada)" de los HDD
             List<string[]> filas = new List<string[]>();
             List<Nivel[]> niveles = new List<Nivel[]>();
             foreach (Disco d in L.Discos)
@@ -777,8 +778,11 @@ namespace Xuca
             // Leyenda: que significa cada columna cuando no hay % (no hay tooltips en esta vista dibujada)
             List<string> ley = new List<string>();
             ley.Add(T("La vida útil la calcula el propio disco (SMART). Un SSD se frena solo si pasa su temperatura de aviso.", "Life left is computed by the drive itself (SMART). An SSD throttles itself if it passes its warning temperature."));
-            bool hayEstado = false, sinEscrito = false;
-            foreach (Disco d in L.Discos) { if (!d.Vida.HasValue && d.Estado != "") hayEstado = true; if (!d.EscritoGB.HasValue) sinEscrito = true; }
+            bool hayEstado = false, sinEscrito = false, hayEstimada = false;
+            foreach (Disco d in L.Discos) { if (!d.Vida.HasValue && d.Estado != "" && !d.Salud.HasValue) hayEstado = true; if (!d.EscritoGB.HasValue) sinEscrito = true; if (!d.Vida.HasValue && d.Salud.HasValue) hayEstimada = true; }
+            if (hayEstimada)
+                ley.Add(T("Un disco rígido (HDD) no tiene % de vida oficial: la \"Salud % (estimada)\" la calcula Pulso con SMART, como CrystalDiskInfo o Hard Disk Sentinel. Arranca en 100 y baja con sectores reasignados (el primero lo deja en 90 o menos), pendientes (80), incorregibles (70), errores reportados, reintentos de arranque y comandos expirados; si Windows predice falla o un atributo cruza el umbral del fabricante, queda en 10 o menos. Verde desde 90, rojo en 50 o menos. Los errores CRC no cuentan: son el cable SATA. Mide daño, no edad ni desgaste: un disco de muchos años sin sectores dañados da 100 %, y SMART no avisa todas las fallas (un HDD puede morir de golpe), así que hacé copia de seguridad de lo importante.",
+                          "A hard drive (HDD) has no official life %: the \"Health % (estimated)\" is computed by Pulso from SMART, like CrystalDiskInfo or Hard Disk Sentinel. It starts at 100 and drops with reallocated sectors (the first one takes it to 90 or less), pending ones (80), uncorrectable ones (70), reported errors, spin-up retries and command timeouts; if Windows predicts failure or an attribute crosses the maker's threshold, it stays at 10 or less. Green from 90, red at 50 or less. CRC errors do not count: they are the SATA cable. It measures damage, not age or wear: a drive many years old with no damaged sectors scores 100 %, and SMART does not warn about every failure (an HDD can die suddenly), so back up what matters."));
             if (hayEstado)
                 ley.Add(T("Un disco rígido (HDD) no se gasta por escribir: no tiene % de vida. Su estado sale de SMART: Mal = Windows predice falla, sectores incorregibles, 100+ reasignados o 10+ pendientes; Atención = algún sector reasignado o pendiente, reintentos de arranque o errores CRC (casi siempre el cable SATA).",
                           "A hard drive (HDD) does not wear out from writing: it has no life %. Its status comes from SMART: Bad = Windows predicts failure, uncorrectable sectors, 100+ reallocated or 10+ pending; Warning = any reallocated or pending sector, spin-up retries or CRC errors (usually the SATA cable)."));

@@ -1,0 +1,124 @@
+# Ficha de Pulso Monitor en la Microsoft Store
+
+Textos listos para pegar en Partner Center, y los pasos que quedan. La parte técnica (nombre del paquete, publicador) ya está en `packaging/msix/AppxManifest.xml`.
+
+## Datos del producto
+- **Nombre reservado:** Pulso Monitor (tipo: MSIX or PWA app)
+- **Package/Identity/Name:** `Xuca.PulsoMonitor`
+- **Publisher display name:** `Xuca`
+- **Store ID:** `9P430WVKTG5J`
+- **Precio:** gratis. **Sistema:** Windows 10 versión 2004 (build 19041) o posterior, y Windows 11, x64.
+
+## Paso a paso que queda
+1. **Probar la app** compilada y subir la versión a 1.0.5 (`Version` en `src/App.cs` y `app.manifest`).
+2. **Commit, push y un Release** con el tag `v1.0.5`: el workflow arma `Pulso.msix` y lo sube al Release.
+3. **Política de privacidad:** `PRIVACY.md` tiene que estar en la rama `main` para que exista este enlace: `https://github.com/011Xuca/pulso/blob/main/PRIVACY.md`
+4. En Partner Center: **Start submission** → Pricing and availability, Properties, Age ratings, **Packages** (subir `Pulso.msix`), Store listings (abajo) y Notes for certification.
+5. Los secretos `PARTNER_CENTER_*` son opcionales: sirven para que las versiones siguientes se envíen solas. El primer envío es a mano.
+
+## Properties
+- **Categoría:** Utilities & tools (Utilidades y herramientas).
+- **Política de privacidad (URL):** el enlace del paso 3.
+- **Sitio web:** `https://github.com/011Xuca/pulso`
+- **Soporte:** `https://github.com/011Xuca/pulso/issues`
+- **Requisitos de sistema:** Windows 10 2004 o posterior, 64 bits. Permisos de administrador.
+
+## Clasificación por edades (cuestionario IARC)
+Es una herramienta: sin violencia, sin contenido sexual, sin lenguaje fuerte, sin compras, sin juegos de azar, sin chat ni contenido de usuarios, sin ubicación, sin recopilación de datos personales. Sí accede a internet (pings), y eso no afecta la clasificación. Debería salir apta para todo público; contestá lo que sea verdad si algo cambia.
+
+## Ficha en español (Spanish)
+
+**Nombre:** Pulso Monitor
+
+**Descripción corta:** Monitoreo integral de tu PC desde la bandeja: red, USB, rendimiento en juegos, errores de Windows y hardware. Te dice qué pasó y qué probar.
+
+**Descripción:**
+```
+Pulso Monitor vigila tu PC desde la bandeja del sistema (al lado del reloj) y, cuando algo falla, te dice qué pasó y qué probar.
+
+• Red y latencia: ping en vivo, promedio, variación (jitter), paquetes perdidos y ping al router. Avisa cuando se corta internet o sube el ping.
+• USB: te dice qué aparato se desconectó (mouse, teclado, auriculares, Bluetooth...) y si volvió solo.
+• Rendimiento en juegos: overlay encima del juego con FPS, 1 % y 0.1 % low, frametime y temperaturas. Avisa cuando algo le saca el foco al juego.
+• Errores de Windows: pantallazos azules explicados, apagados inesperados, reinicios del driver de video, errores de disco y de hardware, y programas que se cierran solos.
+• Hardware: procesador, placa de video, memoria y discos (temperatura, uso, salud estimada y SMART).
+• Grabador de sesión: mide unos minutos de uso real (o graba solo cuando abrís un juego, si lo activás) y arma un reporte con el cuello de botella y qué conviene hacer.
+• Semáforo: verde = OK, amarillo = posible falla, rojo = falla. En Ajustes → Avisos elegís de qué te avisa.
+
+Gratis, sin anuncios, sin cuenta y sin enviar tus datos a ningún lado: todo se guarda en tu PC.
+
+Importante: Pulso pide permisos de administrador al abrir, porque los necesita para leer los sensores reales. La temperatura y los vatios reales del procesador pueden requerir PawnIO, un driver gratuito y opcional que Pulso no instala. Funciona en Windows 10 (versión 2004 o posterior) y Windows 11.
+```
+
+**Características (una por línea):**
+- Latencia, jitter y pérdida de paquetes en vivo, con avisos cuando se corta internet.
+- Detecta qué aparato USB se desconectó y si volvió.
+- Overlay de FPS, 1 % y 0.1 % low y temperaturas encima del juego.
+- Explica pantallazos azules, apagados inesperados y errores de disco o de video.
+- Temperatura, uso y salud de procesador, placa de video, memoria y discos.
+- Reporte de sesión con el cuello de botella y qué hacer.
+- Avisos con semáforo que podés personalizar.
+- Gratis, sin cuenta y sin enviar datos.
+
+**Palabras de búsqueda (máx. 7, 30 caracteres cada una):** monitor de pc, overlay fps, temperatura cpu, ping, latencia, errores de windows, hardware
+
+**Novedades de esta versión (1.0.5):** Semáforo de colores en los avisos, menú Ajustes → Avisos para elegir de qué avisar, avisos del driver de red, salud estimada del HDD, grabación de sesiones automática opcional, y varias correcciones en errores y mediciones.
+
+## Ficha en inglés (English)
+
+**Name:** Pulso Monitor
+
+**Short description:** All-in-one PC monitoring from the tray: network, USB, game performance, Windows errors and hardware. It tells you what happened and what to try.
+
+**Description:**
+```
+Pulso Monitor watches your PC from the system tray (next to the clock) and, when something goes wrong, tells you what happened and what to try.
+
+• Network and latency: live ping, average, variation (jitter), lost packets and ping to your router. It warns you when the internet drops or the ping goes up.
+• USB: tells you which device disconnected (mouse, keyboard, headset, Bluetooth...) and whether it came back on its own.
+• Game performance: an overlay on top of the game with FPS, 1% and 0.1% lows, frametime and temperatures. It warns you when something takes focus away from the game.
+• Windows errors: explained blue screens, unexpected shutdowns, video driver resets, disk and hardware errors, and programs that close by themselves.
+• Hardware: processor, graphics card, memory and disks (temperature, load, estimated health and SMART).
+• Session recorder: measures a few minutes of real use (or records on its own when you open a game, if you turn it on) and builds a report with the bottleneck and what to do.
+• Traffic light: green = OK, yellow = possible failure, red = failure. In Settings → Alerts you choose what it warns you about.
+
+Free, no ads, no account and it doesn't send your data anywhere: everything is saved on your PC.
+
+Important: Pulso asks for administrator rights on startup, because it needs them to read the real sensors. The real CPU temperature and watts may require PawnIO, a free, optional driver that Pulso does not install. It works on Windows 10 (version 2004 or later) and Windows 11.
+```
+
+**Features (one per line):**
+- Live latency, jitter and packet loss, with alerts when the internet drops.
+- Detects which USB device disconnected and whether it came back.
+- FPS, 1% and 0.1% low and temperature overlay on top of the game.
+- Explains blue screens, unexpected shutdowns and disk or video errors.
+- Temperature, load and health of processor, graphics card, memory and disks.
+- Session report with the bottleneck and what to do.
+- Traffic-light alerts you can customize.
+- Free, no account, no data sent anywhere.
+
+**Search terms (max 7, 30 characters each):** pc monitor, fps overlay, cpu temperature, ping monitor, hardware monitor, bluescreen, game performance
+
+**What's new in this version (1.0.5):** Traffic-light colors on alerts, a Settings → Alerts menu to choose what it warns you about, network driver alerts, estimated HDD health, optional automatic session recording, and several fixes to errors and measurements.
+
+## Notes for certification (en inglés, máx. 2000 caracteres; pegar tal cual)
+```
+Pulso Monitor is a free PC monitoring tool that lives in the notification area. To test: install, accept the UAC prompt, click the tray icon to open the window. Tabs: Network, USB, Performance, Errors, CPU, GPU, Memory, Disks, Session. The Settings button holds Alerts, Tabs, Language, Theme and the optional "Start with Windows" (it creates a scheduled task only if enabled).
+
+Restricted capabilities:
+- runFullTrust: the app is a desktop (.NET Framework 4.8 WinForms) application.
+- allowElevation: the executable requests administrator rights (requireAdministrator) because reading the real hardware sensors (CPU/GPU/disk temperatures, power, drive SMART data through WMI, performance counters) requires them. The app only reads this information; it does not change system settings. Without elevation the app does not start.
+
+The app does not install or bundle any kernel driver. The sensor library can use PawnIO (a free, signed, open source third-party driver) if the user installed it on their own; the app only shows a link/winget command and never downloads or installs it.
+
+Network: ICMP pings to 1.1.1.1, 8.8.8.8 and the user's default gateway to measure latency. The self-update code is disabled when the app runs packaged (the Store updates it), so there is no other network traffic. Data stays local in Documents\Pulso. Privacy policy: https://github.com/011Xuca/pulso/blob/main/PRIVACY.md
+```
+
+## Capturas de pantalla
+Hacen falta al menos 1 (recomendado 4 a 6), PNG, de 1366×768 o más (lo ideal es 1920×1080). Qué mostrar, en este orden:
+1. Pestaña Red con la latencia en vivo.
+2. Pestaña Errores con un aviso explicado y el semáforo.
+3. Overlay de FPS encima de un juego.
+4. Pestaña CPU/GPU con temperaturas.
+5. Pestaña Sesión con el veredicto de una línea y el reporte.
+6. Ajustes → Avisos.
+Sacalas en tema oscuro y con zoom de pantalla en 100 % para que se lean bien. Antes de subirlas, revisá que no se vea tu usuario de Windows, nombres de ventanas ni rutas personales.

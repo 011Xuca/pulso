@@ -116,14 +116,49 @@ namespace Xuca
         WinEventProc alCambiar; // guardado para que no lo borre el recolector
         readonly object cerrojoFoco = new object();
         int ultimoAdelante;
-        class Robo { public DateTime Desde; public string Proc = "", Titulo = ""; }
+        class Robo
+        {
+            public DateTime Desde; public string Proc = "", Titulo = "";
+            public int AbiertoHace = -1;                                       // segundos desde que arranco ese programa (-1 = no se sabe)
+            public double SinTocar;                                            // segundos sin teclado ni mouse justo antes del cambio
+            public DateTime PrimerUso = DateTime.MinValue, UltimoUso;          // tu entrada (teclado o mouse) con esa ventana adelante
+            public double UsoSeg { get { return PrimerUso == DateTime.MinValue ? 0 : (UltimoUso - PrimerUso).TotalSeconds; } }
+        }
+
+        // Robo de foco = otra ventana se pone adelante MIENTRAS JUGABAS y sin un gesto tuyo. En AlCambiar ni se anota si: el juego
+        // no era la ventana de adelante; habia Alt, Windows o Ctrl apretadas o un boton del mouse (Alt+Tab, Win+D, Win+flechas, clic
+        // en la barra o en otra ventana); el juego se minimizo justo antes (boton minimizar); o lo nuevo es del sistema que abris
+        // vos (Inicio, busqueda, escritorio, Alt+Tab). Despues, en NivelFoco: si usaste la ventana nueva (entrada repartida en
+        // UsoMinSeg o mas con el juego atras) no se avisa; si no estabas tocando nada hacia JugandoSeg (o es joystick, que Windows
+        // no cuenta) o el programa arranco hace RecienAbiertoSeg o menos, hay duda: informativo ○, sin contar. Si no: ▲.
+        // shortcut: mover el mouse sin parar frente a un cartel que aparecio solo cuenta como "usarlo"; si hace falta, contar solo clics y teclas.
+        const double UsoMinSeg = 3, JugandoSeg = 10;
+        const int RecienAbiertoSeg = 30, GraciaMs = 500, MinimizoMs = 1000;
+        internal static Nivel? NivelFoco(double usoSeg, int abiertoHaceSeg, double sinTocarSeg)
+        {
+            if (usoSeg >= UsoMinSeg) return null;
+            if (sinTocarSeg > JugandoSeg) return Nivel.Gris;
+            if (abiertoHaceSeg >= 0 && abiertoHaceSeg <= RecienAbiertoSeg) return Nivel.Gris;
+            return Nivel.Amarillo;
+        }
+        DateTime juegoMinimizado = DateTime.MinValue;
+
+        [StructLayout(LayoutKind.Sequential)] struct LASTINPUTINFO { public uint cbSize; public uint dwTime; }
+        [DllImport("user32.dll")] static extern bool GetLastInputInfo(ref LASTINPUTINFO i);
+        // Cuando fue la ultima vez que tocaste teclado o mouse (en cualquier ventana)
+        static DateTime UltimaEntrada()
+        {
+            LASTINPUTINFO li = new LASTINPUTINFO(); li.cbSize = (uint)Marshal.SizeOf(typeof(LASTINPUTINFO));
+            if (!GetLastInputInfo(ref li)) return DateTime.MinValue;
+            return DateTime.Now.AddMilliseconds(-(double)unchecked((uint)Environment.TickCount - li.dwTime));
+        }
         Robo robo;
         DateTime roboFin; string roboQuien = "";
         readonly Dictionary<string, DateTime> roboAvisado = new Dictionary<string, DateTime>();
 
         // Ventanas que abris vos: el Alt+Tab, el menu inicio, la busqueda, el administrador de tareas
         static readonly Regex DeVos = new Regex("^(startmenuexperiencehost|searchhost|searchapp|searchui|shellexperiencehost|taskmgr|pulso|snippingtool|screenclippinghost|screensketch)$", RegexOptions.IgnoreCase);
-        static readonly Regex ClaseSwitch = new Regex("^(MultitaskingViewFrame|XamlExplorerHostIslandWindow|ForegroundStaging|TaskSwitcherWnd|Shell_TrayWnd|NotifyIconOverflowWindow|TopLevelWindowForOverflowXamlIsland)$");
+        static readonly Regex ClaseSwitch = new Regex("^(MultitaskingViewFrame|XamlExplorerHostIslandWindow|ForegroundStaging|TaskSwitcherWnd|Shell_TrayWnd|Shell_SecondaryTrayWnd|Progman|WorkerW|NotifyIconOverflowWindow|TopLevelWindowForOverflowXamlIsland)$");
 
         void VueltaFoco()
         {
@@ -131,8 +166,10 @@ namespace Xuca
             alCambiar = AlCambiar;
             IntPtr hook = SetWinEventHook(3, 3, IntPtr.Zero, alCambiar, 0, 0, 0); // EVENT_SYSTEM_FOREGROUND, fuera de proceso
             if (hook == IntPtr.Zero) return;
+            // EVENT_SYSTEM_MINIMIZESTART: minimizar el juego a mano llega ANTES del cambio de foco (un robo lo minimiza despues)
+            IntPtr hookMin = SetWinEventHook(0x16, 0x16, IntPtr.Zero, alCambiar, 0, 0, 0);
             try { MSG m; while (!parar && GetMessage(out m, IntPtr.Zero, 0, 0) > 0) { } }
-            finally { UnhookWinEvent(hook); tidFoco = 0; }
+            finally { UnhookWinEvent(hook); if (hookMin != IntPtr.Zero) UnhookWinEvent(hookMin); tidFoco = 0; }
         }
 
         static bool Apretada(int vk) { return (GetAsyncKeyState(vk) & 0x8000) != 0; }
@@ -144,6 +181,7 @@ namespace Xuca
                 int juego = pidJuego;
                 int pid = 0;
                 if (hwnd != IntPtr.Zero) GetWindowThreadProcessId(hwnd, out pid);
+                if (ev == 0x16) { if (pid != 0 && pid == juego) juegoMinimizado = DateTime.Now; return; }
                 int antes = ultimoAdelante;
                 ultimoAdelante = pid;
                 if (juego == 0 || pid == 0) return;
@@ -159,15 +197,17 @@ namespace Xuca
                 lock (cerrojoFoco) { if (robo != null) return; }
                 // Lo hiciste vos: Alt, Windows, Ctrl o un clic en el momento del cambio, o una ventana del sistema que abris vos
                 if (Apretada(0x12) || Apretada(0x5B) || Apretada(0x5C) || Apretada(0x11) || Apretada(0x01) || Apretada(0x02)) return;
+                if ((DateTime.Now - juegoMinimizado).TotalMilliseconds < MinimizoMs) return;   // lo minimizaste vos (boton o atajo)
+                double sinTocar = (DateTime.Now - UltimaEntrada()).TotalSeconds;
                 StringBuilder cls = new StringBuilder(64);
                 GetClassName(hwnd, cls, 64);
                 if (ClaseSwitch.IsMatch(cls.ToString())) return;
-                string nom = "";
-                try { using (Process p = Process.GetProcessById(pid)) nom = p.ProcessName; } catch { }
+                string nom = ""; int hace = -1;
+                try { using (Process p = Process.GetProcessById(pid)) { nom = p.ProcessName; hace = (int)(DateTime.Now - p.StartTime).TotalSeconds; } } catch { }
                 if (nom == "" || DeVos.IsMatch(nom)) return;
                 StringBuilder tit = new StringBuilder(120);
                 GetWindowText(hwnd, tit, 120);
-                Robo n = new Robo(); n.Desde = DateTime.Now; n.Proc = nom; n.Titulo = tit.ToString().Trim();
+                Robo n = new Robo(); n.Desde = DateTime.Now; n.Proc = nom; n.Titulo = tit.ToString().Trim(); n.AbiertoHace = hace; n.SinTocar = sinTocar;
                 lock (cerrojoFoco) { robo = n; }
             }
             catch { }
@@ -177,8 +217,11 @@ namespace Xuca
         void RevisarFoco()
         {
             Robo r = null;
+            DateTime u = UltimaEntrada();
             lock (cerrojoFoco)
             {
+                // Mientras el juego esta atras: si tocaste teclado o mouse, se anota (es lo que dice si usabas esa ventana)
+                if (robo != null && u > robo.Desde.AddMilliseconds(GraciaMs)) { if (robo.PrimerUso == DateTime.MinValue) robo.PrimerUso = u; robo.UltimoUso = u; }
                 if (robo != null && (DateTime.Now - robo.Desde).TotalSeconds > 20) { r = robo; robo = null; }
             }
             if (r != null) AvisoFoco(r, DateTime.Now - r.Desde, true);
@@ -196,7 +239,22 @@ namespace Xuca
             if (Regex.IsMatch(x, "^(riotclientux|riotclientservices|epicgameslauncher|battle\\.net|eadesktop|upc|ubisoftconnect|galaxyclient)$")) return T("Un launcher de juegos abrió una ventana (un aviso o una actualización). Desactivá sus notificaciones o cerralo mientras jugás.", "A game launcher opened a window (a notice or an update). Turn off its notifications or close it while you play.");
             if (Regex.IsMatch(x, "^(nvidia overlay|nvidia app|nvcontainer|radeonsoftware|amdrsserv)$")) return T("El programa de la placa de video (overlay de NVIDIA o AMD) se puso adelante. Revisá sus avisos o apagá el overlay si no lo usás.", "The graphics card software (NVIDIA or AMD overlay) came to the front. Check its notices or turn off the overlay if you do not use it.");
             if (Regex.IsMatch(x, "^(chrome|msedge|firefox|opera|opera_gx|brave)$")) return T("El navegador abrió una ventana o pestaña solo (una página o una notificación). Cerralo mientras jugás.", "The browser opened a window or tab by itself (a page or a notification). Close it while you play.");
+            if (Regex.IsMatch(x, "^(powershell|pwsh|cmd|conhost|windowsterminal|openconsole)$")) return T("Una consola se puso adelante. Si abriste vos un script o Brío, es normal; si no, buscá qué tarea programada o programa la abre (Programador de tareas).", "A console came to the front. If you opened a script or Brío yourself, that is normal; if not, look for the scheduled task or program that opens it (Task Scheduler).");
+            if (Regex.IsMatch(x, "^(widgets|widgetservice|widgetboard)$")) return T("El panel de Widgets se abrió (pasar el mouse por el clima de la barra o Win+W). Si no lo usás, se puede quitar.", "The Widgets panel opened (hovering the weather on the taskbar or Win+W). If you do not use it, it can be removed.");
             if (x == "explorer") return T("El Explorador de Windows abrió una ventana sola (por ejemplo al conectar un USB). Podés apagar la Reproducción automática en Configuración > Bluetooth y dispositivos.", "Windows Explorer opened a window by itself (for example when you plug in a USB). You can turn off AutoPlay in Settings > Bluetooth & devices.");
+            return null;
+        }
+
+        // La opcion de Brío que resuelve ese culpable, con el nombre tal como se ve en Brío (lang\en-en\opciones.txt y el
+        // Titulo-Corto de la pregunta de scripts\Gaming.ps1 / Debloat.ps1: Brío escribe sin tildes). null = Brío no tiene una.
+        // "Desactivar las notificaciones de Windows" no va: apaga los avisos emergentes, que no le sacan el foco al juego.
+        static string BrioFoco(string n)
+        {
+            string x = n.ToLowerInvariant();
+            if (Regex.IsMatch(x, "^(gamebar|gamebarftserver|xboxgamebarwidgets|gamebarpresencewriter)$"))
+                return T("\"Borrar la app Xbox Game Bar\" (pestaña Gaming, sección MODO JUEGO Y GAME BAR)", "\"Delete the Xbox Game Bar app\" (Gaming tab, GAME MODE AND GAME BAR section)");
+            if (Regex.IsMatch(x, "^(widgets|widgetservice|widgetboard)$"))
+                return T("\"Desactivar los Widgets\" (pestaña Debloat, sección INTERFAZ Y COMODIDAD)", "\"Disable Widgets\" (Debloat tab, INTERFACE AND COMFORT section)");
             return null;
         }
 
@@ -210,23 +268,37 @@ namespace Xuca
                 if (roboAvisado.TryGetValue(clave, out t) && (DateTime.Now - t).TotalMinutes < 2) return;
                 roboAvisado[clave] = DateTime.Now;
             }
+            Nivel? nv = NivelFoco(r.UsoSeg, r.AbiertoHace, r.SinTocar);
+            if (nv == null || !Avisos.Activo("rend_foco", nv.Value)) return;   // la estabas usando, o apagado en Ajustes > Avisos (roboFin/roboQuien ya quedaron anotados)
             string cuanto = dur.TotalSeconds < 1 ? T("menos de 1 s", "less than 1 s") : ((int)Math.Round(dur.TotalSeconds)).ToString() + " s";
+            string atras = sigueAtras ? T("más de " + cuanto + " (sigue atrás)", "for more than " + cuanto + " (still is)") : T(cuanto, "for " + cuanto);
             string quien = r.Proc + ".exe" + (r.Titulo != "" ? " (\"" + r.Titulo + "\")" : "");
             List<string> L = new List<string>();
-            L.Add(T("EL JUEGO PERDIÓ EL FOCO: ", "THE GAME LOST FOCUS: ") + Fecha(r.Desde) + "   (" + nomJuego + ")");
+            L.Add(Semaforo.Marca(nv.Value) + T("EL JUEGO PERDIÓ EL FOCO: ", "THE GAME LOST FOCUS: ") + Fecha(r.Desde) + "   (" + nomJuego + ")");
             L.Add("");
             L.Add(T("QUÉ PASÓ:", "WHAT HAPPENED:"));
-            L.Add(T("  " + quien + " se puso adelante sin que toques nada, y el juego quedó atrás " + (sigueAtras ? "más de " + cuanto + " (sigue atrás)." : cuanto + "."),
-                    "  " + quien + " came to the front without you touching anything, and the game was in the background " + (sigueAtras ? "for more than " + cuanto + " (still is)." : "for " + cuanto + ".")));
-            L.Add(T("  Eso da un tirón, te saca del juego o lo minimiza (en pantalla completa exclusiva).", "  That causes a stutter, kicks you out of the game or minimizes it (in exclusive fullscreen)."));
+            if (nv.Value == Nivel.Gris && r.SinTocar > JugandoSeg)
+                L.Add(T("  " + quien + " se puso adelante cuando hacía " + (int)r.SinTocar + " s que no tocabas teclado ni mouse (en pausa, mirando o con joystick, que Windows no cuenta); el juego quedó atrás " + atras + ". Si lo abriste vos, es normal.",
+                        "  " + quien + " came to the front when you had not touched keyboard or mouse for " + (int)r.SinTocar + " s (paused, watching or on a controller, which Windows does not count); the game stayed in the background " + atras + ". If you opened it yourself, that is normal."));
+            else if (nv.Value == Nivel.Gris)
+                L.Add(T("  " + quien + " se abrió hace " + r.AbiertoHace + " s y quedó adelante del juego " + atras + ". Si lo abriste vos (un acceso directo, un script, Brío), es normal; si no, algo lo abrió solo (una tarea programada, un instalador o un programa del inicio).",
+                        "  " + quien + " started " + r.AbiertoHace + " s earlier and stayed in front of the game " + atras + ". If you opened it yourself (a shortcut, a script, Brío), that is normal; if not, something opened it by itself (a scheduled task, an installer or a startup program)."));
+            else
+                L.Add(T("  " + quien + " se puso adelante sin un Alt+Tab, la tecla Windows ni un clic en ese momento, y no lo usaste; el juego quedó atrás " + atras + ". Si lo abriste vos, es normal.",
+                        "  " + quien + " came to the front without an Alt+Tab, the Windows key or a click at that moment, and you did not use it; the game stayed in the background " + atras + ". If you opened it yourself, that is normal."));
+            L.Add(T("  Eso da un tirón o te saca del juego; en pantalla completa exclusiva, además lo minimiza.", "  That causes a stutter or takes you out of the game; in exclusive fullscreen it also minimizes it."));
             L.Add("");
             L.Add(T("QUÉ PROBAR:", "WHAT TO TRY:"));
             string pi = PistaFoco(r.Proc);
             L.Add("  - " + (pi ?? T("Si se repite, fijate si ese programa tiene avisos o ventanas que se abren solas y apagalos, o cerralo mientras jugás.", "If it happens again, check whether that program has popups or notices and turn them off, or close it while you play.")));
-            L.Add(T("  - Jugar en \"Pantalla completa sin bordes\" hace que estos cambios no minimicen el juego.", "  - Playing in \"Borderless fullscreen\" stops these changes from minimizing the game."));
+            string br = BrioFoco(r.Proc);
+            if (br != null)   // el boton se llama igual que en la pestaña Sesión (MonitorSesion.BrioRuta: instalado o no)
+                L.Add("  - " + T("En Brío podés probar: " + br + ". El botón \"" + (MonitorSesion.BrioRuta() != null ? "Abrir Brío" : "Descargar Brío") + "\" está en la pestaña Sesión.",
+                                 "In Brío you can try: " + br + ". The \"" + (MonitorSesion.BrioRuta() != null ? "Open Brío" : "Get Brío") + "\" button is in the Session tab."));
+            L.Add(T("  - Si jugás en pantalla completa exclusiva, pasá a \"Pantalla completa sin bordes\": así estos cambios no minimizan el juego.", "  - If you play in exclusive fullscreen, switch to \"Borderless fullscreen\": then these changes do not minimize the game."));
             foreach (string x in L) Log(x);
             Log("");
-            Agregar(string.Join("\r\n", L.ToArray()).TrimEnd(), 1);
+            Agregar(string.Join("\r\n", L.ToArray()).TrimEnd(), nv.Value == Nivel.Gris ? 0 : 1);   // informativo: no suma al contador
         }
 
         // ---------- Mediciones (sin WMI: contadores de Windows y llamadas directas) ----------
@@ -501,11 +573,12 @@ namespace Xuca
 
         void Reporte(string tipo, Muestra m)
         {
+            if (!Avisos.Activo("rend_bajon", Nivel.Amarillo)) return;   // Ajustes > Avisos
             List<Uso> cpu, disco, ram;
             Culpables(out cpu, out disco, out ram);
             CultureInfo ci = CultureInfo.InvariantCulture;
             List<string> L = new List<string>();
-            L.Add(T("BAJÓN EN ", "DROP IN ") + nomJuego + ": " + Fecha(DateTime.Now));
+            L.Add(Semaforo.Marca(Nivel.Amarillo) + T("BAJÓN EN ", "DROP IN ") + nomJuego + ": " + Fecha(DateTime.Now));
             L.Add("");
             L.Add(T("QUÉ PASÓ:", "WHAT HAPPENED:"));
             List<Uso> culp = null;
@@ -547,11 +620,11 @@ namespace Xuca
                     L.Add(T("  Casi siempre es temperatura (se calienta y se frena solo) o energía (notebook a batería, plan de ahorro). Con la pestaña CPU prendida (y PawnIO instalado) se sabe cuál de las dos.", "  It is almost always temperature (it heats up and slows itself) or power (laptop on battery, power saver plan). With the CPU tab on (and PawnIO installed) you can tell which."));
                 }
             }
-            // Si justo antes otro programa le saco el foco al juego, seguro tuvo que ver
+            // Si justo antes el juego quedo atras de otro programa (lo hayas abierto vos o no), seguro tuvo que ver
             string rq = ""; DateTime rf;
             lock (cerrojoFoco) { rq = roboQuien; rf = roboFin; }
             if (rq != "" && (DateTime.Now - rf).TotalSeconds < 15)
-                L.Add(T("  Justo antes, " + rq + ".exe le sacó el foco al juego: eso también da tirones.", "  Right before, " + rq + ".exe took focus away from the game: that also causes stutters."));
+                L.Add(T("  Justo antes, el juego quedó atrás de " + rq + ".exe: volver al juego también da tirones.", "  Right before, the game was behind " + rq + ".exe: switching back to the game also causes stutters."));
             List<string> pistas = new List<string>();
             if (culp != null && culp.Count > 0)
             {
