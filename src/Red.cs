@@ -6,6 +6,7 @@ using System.Diagnostics;
 using System.Drawing;
 using System.Diagnostics.Eventing.Reader;
 using System.Globalization;
+using System.IO;
 using System.Net.NetworkInformation;
 using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
@@ -45,6 +46,18 @@ namespace Xuca
 
         readonly Ping p1 = new Ping(), p2 = new Ping(), p3 = new Ping();
         int rtt = -1, rttR = -1;
+        // Ping al router en vivo (cada ~1 s, sin frenar el resto): sirve para decir si el problema esta en tu red o fuera de tu casa
+        readonly Ping p4 = new Ping();
+        volatile int routerAhora = -1, routerProm = -1;
+        volatile bool pingREnCurso;
+        // Prueba de velocidad (boton de la pestana): corre en un hilo aparte, el resultado solo se muestra, no se guarda
+        volatile bool veloCorre;
+        volatile int veloFase = -1, veloMbps;
+        volatile ResVeloc veloRes;
+        // Consumo de datos: bytes por dia (medidos mientras Pulso esta abierto), en Documentos\Pulso\consumo_red.txt
+        readonly Dictionary<string, long> usoDias = new Dictionary<string, long>();
+        readonly Dictionary<string, long> usoPrev = new Dictionary<string, long>();
+        readonly object cerrojoUso = new object();
 
         List<Placa> prev;
         readonly List<Cambio> hist = new List<Cambio>();
@@ -62,7 +75,8 @@ namespace Xuca
             parar = false; despertar.Reset(); cambioRed = true;
             hist.Clear(); mues.Clear();
             gwResponde = gwFallo = gwProbado = enCorte = enLag = false;
-            fallos = 0; pasos = 0; baseP = 9999;
+            fallos = 0; pasos = 0; baseP = 9999; routerAhora = -1; routerProm = -1;
+            usoPrev.Clear(); CargarUso();
             // Windows avisa cuando cambia algo de la red: asi se relee la lista de placas solo cuando hace falta
             NetworkChange.NetworkAddressChanged += AlCambiar;
             NetworkChange.NetworkAvailabilityChanged += AlCambiarDisp;
@@ -79,6 +93,7 @@ namespace Xuca
             parar = true;
             despertar.Set();
             if (hilo != null) hilo.Join(3000);
+            GuardarUso();
         }
 
         void AlCambiar(object s, EventArgs e) { cambioRed = true; }
@@ -191,6 +206,365 @@ namespace Xuca
                 if (n.OperationalStatus != OperationalStatus.Up || !EsFisica(n)) continue;
                 try { IPInterfaceStatistics st = n.GetIPStatistics(); rx += st.BytesReceived; tx += st.BytesSent; } catch { }
             }
+        }
+
+        void PingRouterVivo()
+        {
+            string ip = rIni;
+            if (ip == null || pingREnCurso) return;
+            pingREnCurso = true;
+            try
+            {
+                p4.SendPingAsync(ip, 500).ContinueWith(delegate(Task<PingReply> t)
+                {
+                    int v = -1;
+                    try { if (!t.IsFaulted && !t.IsCanceled && t.Result.Status == IPStatus.Success) v = (int)t.Result.RoundtripTime; } catch { }
+                    routerAhora = v;
+                    if (v >= 0) routerProm = routerProm < 0 ? v : (routerProm * 3 + v) / 4;   // promedio movil: un pico suelto no cambia el diagnostico
+                    pingREnCurso = false;
+                });
+            }
+            catch { pingREnCurso = false; }
+        }
+
+        // ---------- Consumo de datos y limite mensual ----------
+        string ArchUso() { return Path.Combine(Path.GetDirectoryName(LogF), "consumo_red.txt"); }
+        static string Hoy() { return DateTime.Now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture); }
+
+        void CargarUso()
+        {
+            lock (cerrojoUso)
+            {
+                usoDias.Clear();
+                try
+                {
+                    foreach (string l in File.ReadAllLines(ArchUso()))
+                    {
+                        string[] p = l.Split(';'); long v;
+                        if (p.Length == 2 && p[0].Length == 10 && long.TryParse(p[1], out v)) usoDias[p[0]] = v;
+                    }
+                }
+                catch { }
+            }
+        }
+
+        void GuardarUso()
+        {
+            lock (cerrojoUso)
+            {
+                try
+                {
+                    List<string> claves = new List<string>(usoDias.Keys);
+                    claves.Sort();
+                    while (claves.Count > 62) { usoDias.Remove(claves[0]); claves.RemoveAt(0); }   // se guardan ~2 meses
+                    List<string> ls = new List<string>();
+                    foreach (string k in claves) ls.Add(k + ";" + usoDias[k]);
+                    File.WriteAllLines(ArchUso(), ls.ToArray());
+                }
+                catch { }
+            }
+        }
+
+        // Suma lo que se uso desde la ultima vez, placa por placa: si una placa se desconecta y vuelve, su contador no se cuenta de nuevo
+        void SumarUso()
+        {
+            long nuevo = 0;
+            foreach (NetworkInterface n in NetworkInterface.GetAllNetworkInterfaces())
+            {
+                if (n.OperationalStatus != OperationalStatus.Up || !EsFisica(n)) continue;
+                try
+                {
+                    IPInterfaceStatistics st = n.GetIPStatistics();
+                    long cur = st.BytesReceived + st.BytesSent, ant;
+                    if (usoPrev.TryGetValue(n.Id, out ant) && cur >= ant) nuevo += cur - ant;
+                    usoPrev[n.Id] = cur;
+                }
+                catch { }
+            }
+            if (nuevo <= 0) return;
+            lock (cerrojoUso)
+            {
+                string d = Hoy(); long a;
+                usoDias.TryGetValue(d, out a);
+                usoDias[d] = a + nuevo;
+            }
+        }
+
+        long UsoHoy() { lock (cerrojoUso) { long a; usoDias.TryGetValue(Hoy(), out a); return a; } }
+
+        long UsoMes()
+        {
+            string mes = Hoy().Substring(0, 7);
+            long s = 0;
+            lock (cerrojoUso) foreach (KeyValuePair<string, long> p in usoDias) if (p.Key.StartsWith(mes)) s += p.Value;
+            return s;
+        }
+
+        // Limite mensual elegido en Ajustes, en GB (0 = sin limite)
+        double LimiteGB()
+        {
+            double g;
+            string v = App.Ajuste("datos_limite_gb");
+            return v != null && double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out g) && g > 0 ? g : 0;
+        }
+
+        static string BytesTexto(long b)
+        {
+            if (b >= 1073741824L) return (b / 1073741824.0).ToString("0.0", CultureInfo.CurrentCulture) + " GB";
+            return (b / 1048576.0).ToString("0", CultureInfo.CurrentCulture) + " MB";
+        }
+
+        // Avisa una vez al pasar el 80 % y otra al pasar el 100 % del limite del mes
+        void RevisarLimite()
+        {
+            double lim = LimiteGB();
+            if (lim <= 0) return;
+            double pct = UsoMes() * 100.0 / (lim * 1073741824.0);
+            int nivel = pct >= 100 ? 100 : pct >= 80 ? 80 : 0;
+            if (nivel == 0) return;
+            string mes = Hoy().Substring(0, 7), ya = App.Ajuste("datos_alerta") ?? "";
+            if (ya == mes + ":" + nivel || ya == mes + ":100") return;
+            App.GuardarAjuste("datos_alerta", mes + ":" + nivel);
+            Nivel n = nivel == 100 ? Nivel.Rojo : Nivel.Amarillo;
+            if (!Avisos.Activo("red_datos", n)) return;
+            string t = Semaforo.Marca(n) + "DATOS: " + Fecha(DateTime.Now) + T("   llevás " + (int)pct + " % de tu límite del mes (" + BytesTexto(UsoMes()) + " de " + Math.Round(lim, 2) + " GB, medidos por Pulso)", "   you are at " + (int)pct + " % of your monthly limit (" + BytesTexto(UsoMes()) + " of " + Math.Round(lim, 2) + " GB, measured by Pulso)");
+            Log(t);
+            Agregar(t, 1);
+        }
+
+        // ---------- Prueba de velocidad (boton) ----------
+        void IniciarVeloc()
+        {
+            if (veloCorre) return;
+            veloCorre = true; veloRes = null; veloFase = 0; veloMbps = 0;
+            Thread th = new Thread(delegate ()
+            {
+                ResVeloc r = null;
+                try { r = Veloc.Medir(delegate (int fase, double mbps) { veloFase = fase; veloMbps = (int)Math.Round(mbps); }); } catch { }
+                veloRes = r;
+                veloCorre = false;
+            });
+            th.IsBackground = true;
+            th.Start();
+        }
+
+        string TextoVeloc()
+        {
+            if (veloCorre)
+            {
+                if (veloFase == 0) return T("Buscando desde dónde sale tu internet...", "Finding where your internet comes from...");
+                return (veloFase == 1 ? T("Midiendo la bajada: ", "Measuring download: ") : T("Midiendo la subida: ", "Measuring upload: ")) + veloMbps + " Mbps...";
+            }
+            ResVeloc r = veloRes;
+            if (r == null) return T("Mide la velocidad máxima de tu conexión y desde dónde sale (gasta datos: pueden ser cientos de MB). Solo lo ves vos: el resultado no se guarda.",
+                "Measures the top speed of your connection and where it comes from (uses data: it can be hundreds of MB). Only you see it: the result is not saved.");
+            if (r.Fallo) return T("No se pudo hacer la prueba: no hay conexión o algo la bloquea (firewall, VPN o proxy).", "The test could not run: there is no connection or something is blocking it (firewall, VPN or proxy).");
+            string a = T("Última prueba (", "Last test (") + r.Cuando.ToString("HH:mm") + "):   ↓ " + T("bajada: pico ", "download: peak ") + Dec(r.BajaPico) + " Mbps (" + T("promedio ", "average ") + Dec(r.BajaProm) + ")"
+                + "   ↑ " + T("subida: pico ", "upload: peak ") + Dec(r.SubePico) + " Mbps (" + T("promedio ", "average ") + Dec(r.SubeProm) + ")   ·   " + T("gastó ", "used ") + BytesTexto(r.Bytes);
+            List<string> lugar = new List<string>();
+            foreach (string s in new string[] { r.Ciudad, r.Region, r.Pais }) if (!string.IsNullOrEmpty(s) && !lugar.Contains(s)) lugar.Add(s);
+            string b = lugar.Count > 0 ? string.Join(", ", lugar.ToArray()) : T("no se pudo saber", "could not be found");
+            b = T("Tu internet sale desde (aprox., por IP): ", "Your internet comes from (approx., by IP): ") + b;
+            if (!string.IsNullOrEmpty(r.Proveedor)) b += "   ·   " + r.Proveedor;
+            if (!string.IsNullOrEmpty(r.Ip)) b += "   ·   " + T("IP pública ", "public IP ") + r.Ip;
+            return a + "\r\n" + b;
+        }
+
+        string TextoDatos(double lim, out Nivel nivel)
+        {
+            nivel = Nivel.Gris;
+            if (!Activo) return "";
+            long mes = UsoMes();
+            string r = T("Datos usados (los mide Pulso mientras está abierto): hoy ", "Data used (measured by Pulso while it is open): today ") + BytesTexto(UsoHoy()) + T("   ·   este mes ", "   ·   this month ") + BytesTexto(mes);
+            if (lim > 0)
+            {
+                double pct = mes * 100.0 / (lim * 1073741824.0);
+                r += T(" de ", " of ") + Math.Round(lim, 2) + " GB (" + (int)pct + " %)";
+                nivel = pct >= 100 ? Nivel.Rojo : pct >= 80 ? Nivel.Amarillo : Nivel.Gris;
+            }
+            else r += T("   ·   sin límite (se elige en Ajustes → Límite de datos del mes)", "   ·   no limit (choose one in Settings → Monthly data limit)");
+            return r;
+        }
+
+        // ---------- Datos de la conexion (placa, IP, DNS, WiFi) ----------
+        class Enlace { public string Tipo, Desc, Ip, Gw, Dns; public long Vel, Malos, Total; }
+        class Wifi { public int Senal, Canal, Phy; public long RxKbps; }
+
+        // La placa fisica que esta usando la PC: la que esta conectada y tiene puerta de enlace
+        static Enlace LeerEnlace()
+        {
+            Enlace e = null;
+            foreach (NetworkInterface n in NetworkInterface.GetAllNetworkInterfaces())
+            {
+                if (n.OperationalStatus != OperationalStatus.Up || !EsFisica(n)) continue;
+                Enlace x = new Enlace();
+                x.Tipo = n.NetworkInterfaceType == NetworkInterfaceType.Wireless80211 ? "WiFi" : "Cable";
+                x.Desc = n.Description;
+                try { x.Vel = n.Speed; } catch { }
+                try
+                {
+                    IPInterfaceProperties ip = n.GetIPProperties();
+                    foreach (UnicastIPAddressInformation u in ip.UnicastAddresses)
+                        if (u.Address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork) { x.Ip = u.Address.ToString(); break; }
+                    foreach (GatewayIPAddressInformation g in ip.GatewayAddresses)
+                        if (g.Address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork && g.Address.ToString() != "0.0.0.0") { x.Gw = g.Address.ToString(); break; }
+                    List<string> d = new List<string>();
+                    foreach (System.Net.IPAddress a in ip.DnsAddresses)
+                        if (a.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork && d.Count < 2) d.Add(a.ToString());
+                    x.Dns = string.Join(", ", d.ToArray());
+                }
+                catch { }
+                try
+                {
+                    IPInterfaceStatistics st = n.GetIPStatistics();
+                    x.Malos = st.IncomingPacketsDiscarded + st.IncomingPacketsWithErrors + st.OutgoingPacketsDiscarded + st.OutgoingPacketsWithErrors;
+                    x.Total = st.UnicastPacketsReceived + st.UnicastPacketsSent;
+                }
+                catch { }
+                if (x.Gw != null) return x;
+                if (e == null) e = x;
+            }
+            return e;
+        }
+
+        // WiFi sin depender del idioma de Windows (netsh cambia los nombres segun el idioma): wlanapi.dll
+        [DllImport("wlanapi.dll")] static extern int WlanOpenHandle(uint version, IntPtr reservado, out uint negociada, out IntPtr cliente);
+        [DllImport("wlanapi.dll")] static extern int WlanCloseHandle(IntPtr cliente, IntPtr reservado);
+        [DllImport("wlanapi.dll")] static extern int WlanEnumInterfaces(IntPtr cliente, IntPtr reservado, out IntPtr lista);
+        [DllImport("wlanapi.dll")] static extern int WlanQueryInterface(IntPtr cliente, ref Guid placa, int opcode, IntPtr reservado, out int tam, out IntPtr datos, IntPtr tipo);
+        [DllImport("wlanapi.dll")] static extern void WlanFreeMemory(IntPtr p);
+
+        // Lee la conexion WiFi actual: senal 0-100, velocidad de enlace, tipo (Wi-Fi 5/6...) y canal. null si no hay WiFi conectado.
+        // Las posiciones son las de WLAN_CONNECTION_ATTRIBUTES (lista: 8 bytes de cabecera + 532 por placa).
+        static Wifi LeerWifi()
+        {
+            IntPtr h = IntPtr.Zero, lista = IntPtr.Zero;
+            try
+            {
+                uint neg;
+                if (WlanOpenHandle(2, IntPtr.Zero, out neg, out h) != 0) return null;
+                if (WlanEnumInterfaces(h, IntPtr.Zero, out lista) != 0) return null;
+                int n = Marshal.ReadInt32(lista, 0);
+                for (int i = 0; i < n; i++)
+                {
+                    int off = 8 + i * 532;
+                    if (Marshal.ReadInt32(lista, off + 528) != 1) continue;   // 1 = conectada
+                    byte[] gb = new byte[16];
+                    Marshal.Copy(new IntPtr(lista.ToInt64() + off), gb, 0, 16);
+                    Guid g = new Guid(gb);
+                    int tam; IntPtr d;
+                    if (WlanQueryInterface(h, ref g, 7, IntPtr.Zero, out tam, out d, IntPtr.Zero) != 0) continue;
+                    Wifi w = new Wifi();
+                    try
+                    {
+                        if (tam < 588) continue;
+                        w.Phy = Marshal.ReadInt32(d, 568);
+                        w.Senal = Marshal.ReadInt32(d, 576);
+                        w.RxKbps = (uint)Marshal.ReadInt32(d, 580);
+                    }
+                    finally { WlanFreeMemory(d); }
+                    IntPtr c;
+                    if (WlanQueryInterface(h, ref g, 8, IntPtr.Zero, out tam, out c, IntPtr.Zero) == 0)
+                    {
+                        try { if (tam >= 4) w.Canal = Marshal.ReadInt32(c, 0); } finally { WlanFreeMemory(c); }
+                    }
+                    return w;
+                }
+            }
+            catch { }
+            finally
+            {
+                if (lista != IntPtr.Zero) WlanFreeMemory(lista);
+                if (h != IntPtr.Zero) WlanCloseHandle(h, IntPtr.Zero);
+            }
+            return null;
+        }
+
+        static string PhyTexto(int p)
+        {
+            switch (p)
+            {
+                case 4: return "802.11a";
+                case 5: return "802.11b";
+                case 6: return "802.11g";
+                case 7: return "Wi-Fi 4";
+                case 8: return "Wi-Fi 5";
+                case 10: return "Wi-Fi 6";
+                case 11: return "Wi-Fi 7";
+            }
+            return "";
+        }
+
+        string Dec(double v) { return v.ToString("0.0", Idioma == "en" ? CultureInfo.InvariantCulture : CultureInfo.CurrentCulture); }
+
+        string TextoConexion(Enlace e, Wifi w)
+        {
+            if (!Activo) return "";
+            if (e == null) return T("Conexión: no hay ninguna placa de red conectada", "Connection: no network adapter is connected");
+            string r = T("Conexión: ", "Connection: ") + (e.Tipo == "WiFi" ? "Wi-Fi" : T("cable", "wired")) + "   ·   " + e.Desc;
+            long vel = w != null && w.RxKbps > 0 ? w.RxKbps * 1000 : e.Vel;
+            if (vel > 0) r += "   ·   " + T("enlace ", "link ") + VelTexto(vel);
+            if (w != null)
+            {
+                r += "   ·   " + T("señal ", "signal ") + w.Senal + " %";
+                string phy = PhyTexto(w.Phy);
+                if (phy != "") r += "   ·   " + phy;
+                if (w.Canal > 0) r += "   ·   " + T("canal ", "channel ") + w.Canal + (w.Canal <= 14 ? " (2.4 GHz)" : " (5/6 GHz)");
+            }
+            return r;
+        }
+
+        string TextoAhora(Enlace e, double baja, double sube)
+        {
+            if (!Activo) return "";
+            string r = T("Ahora: ", "Now: ");
+            r += baja >= 0 ? "↓ " + T("bajada ", "down ") + Dec(baja) + " Mbps   ↑ " + T("subida ", "up ") + Dec(sube) + " Mbps" : T("midiendo el tráfico...", "measuring traffic...");
+            if (e != null)
+            {
+                if (e.Ip != null) r += "   ·   IP " + e.Ip;
+                if (e.Gw != null) r += "   ·   " + T("router ", "router ") + e.Gw + (routerAhora >= 0 ? " (" + routerAhora + " ms)" : T(" (no responde al ping)", " (no ping answer)"));
+                if (!string.IsNullOrEmpty(e.Dns)) r += "   ·   DNS " + e.Dns;
+            }
+            return r;
+        }
+
+        // Dice donde esta el problema comparando el router (tu red) con internet (afuera de tu casa)
+        string Diagnostico(Enlace e, Wifi w, out Nivel nivel)
+        {
+            nivel = Nivel.Gris;
+            if (!Activo) return "";
+            bool router = rIni != null && routerProm >= 0;
+            if (pingProm < 0 && pingAhora < 0)
+            {
+                if (perdidos == 0) return T("Diagnóstico: midiendo...", "Diagnosis: measuring...");
+                nivel = Nivel.Rojo;
+                if (rIni == null) return T("Diagnóstico: no hay internet y no se pudo probar el router.", "Diagnosis: no internet and the router could not be tested.");
+                if (routerAhora >= 0) return T("Diagnóstico: el router responde pero no hay internet: el problema está del módem hacia afuera (tu proveedor).", "Diagnosis: the router answers but there is no internet: the problem is from the modem outward (your ISP).");
+                return T("Diagnóstico: no responde ni el router: revisá el cable o el Wi-Fi, o reiniciá el router.", "Diagnosis: not even the router answers: check the cable or Wi-Fi, or restart the router.");
+            }
+            if (router && routerProm >= 30)
+            {
+                nivel = Nivel.Amarillo;
+                return T("Diagnóstico: tu router tarda " + routerProm + " ms en responder: el problema está en tu red local (Wi-Fi, cable o el router), no en internet.", "Diagnosis: your router takes " + routerProm + " ms to answer: the problem is in your local network (Wi-Fi, cable or the router), not the internet.");
+            }
+            if (w != null && w.Senal < 35)
+            {
+                nivel = Nivel.Amarillo;
+                return T("Diagnóstico: señal Wi-Fi baja (" + w.Senal + " %): acercate al router o usá cable.", "Diagnosis: weak Wi-Fi signal (" + w.Senal + " %): move closer to the router or use a cable.");
+            }
+            if (pingProm >= PingAmarillo || jitter >= JitterAmarillo || perdidos > 0)
+            {
+                nivel = Nivel.Amarillo;
+                if (router) return T("Diagnóstico: tu red local anda bien (router " + routerProm + " ms) pero internet tarda: el problema está fuera de tu casa (proveedor o servidor).", "Diagnosis: your local network is fine (router " + routerProm + " ms) but the internet is slow: the problem is outside your home (ISP or server).");
+                return T("Diagnóstico: internet tarda y no se pudo medir el router para saber dónde está el problema.", "Diagnosis: the internet is slow and the router could not be measured to tell where the problem is.");
+            }
+            if (e != null && e.Total >= 1000 && e.Malos * 100 >= e.Total)
+            {
+                nivel = Nivel.Amarillo;
+                return T("Diagnóstico: la placa de red descartó o tuvo error en el " + (e.Malos * 100 / e.Total) + " % de los paquetes: revisá el cable, el driver o las interferencias del Wi-Fi.", "Diagnosis: the network adapter dropped or had errors on " + (e.Malos * 100 / e.Total) + " % of the packets: check the cable, the driver or Wi-Fi interference.");
+            }
+            nivel = Nivel.Verde;
+            return T("Diagnóstico: todo en orden", "Diagnosis: all good") + (router ? T(" (router " + routerProm + " ms, internet " + pingProm + " ms).", " (router " + routerProm + " ms, internet " + pingProm + " ms).") : ".");
         }
 
         // ---------- Memoria del kernel y tiempo encendida (sin WMI) ----------
@@ -333,6 +707,9 @@ namespace Xuca
                     if (r != null && PingRouter(r)) { gwResponde = true; rIni = r; }
                 }
             }
+            if (pasos % 4 == 2) PingRouterVivo();
+            if (pasos % 4 == 0) SumarUso();
+            if (pasos % 240 == 120) { GuardarUso(); RevisarLimite(); }   // cada ~60 s
             pasos++;
             prev = ahora;
         }
@@ -388,7 +765,76 @@ namespace Xuca
             return r;
         }
 
+        // Panel de datos de la pestana: la linea de latencia de arriba y, abajo, la conexion, el trafico en vivo y el diagnostico
         public override Control PanelExtra()
+        {
+            Label lat = PanelLatencia();
+            float k = 1; try { k = lat.DeviceDpi / 96f; } catch { }
+            Label l2 = Linea(k, false), l3 = Linea(k, false), ld = Linea(k, false), l4 = Linea(k, true);
+            // Fila de la prueba de velocidad: el boton a la izquierda y el resultado (2 lineas) al lado
+            Panel fv = new Panel(); fv.Dock = DockStyle.Top; fv.Height = (int)(50 * k);
+            Label lv = new Label(); lv.Dock = DockStyle.Fill; lv.Font = new Font("Segoe UI", 9f);
+            lv.Padding = new Padding((int)(8 * k), (int)(5 * k), (int)(12 * k), 0);
+            FlowLayoutPanel fb = new FlowLayoutPanel(); fb.Dock = DockStyle.Left; fb.AutoSize = true; fb.WrapContents = false;
+            fb.Padding = new Padding(0, (int)(3 * k), 0, 0);
+            Button bv = MonitorSesion.Boton(fb, k);
+            bv.Text = T("Probar velocidad", "Test speed");
+            bv.Click += delegate { IniciarVeloc(); };
+            fv.Controls.Add(lv); fv.Controls.Add(fb);   // el de la izquierda va ultimo
+            Panel p = new Panel();
+            p.Height = lat.Height + l2.Height + l3.Height + ld.Height + l4.Height + fv.Height;
+            lat.Dock = DockStyle.Top;
+            p.Controls.Add(fv); p.Controls.Add(l4); p.Controls.Add(ld); p.Controls.Add(l3); p.Controls.Add(l2); p.Controls.Add(lat);   // los que van arriba se agregan al reves
+            Enlace en = null; Wifi wf = null;
+            double lim = 0;
+            int tick = 0;
+            long rx0 = -1, ts0 = 0;
+            double baja = -1, sube = 0;
+            long tx0 = 0;
+            System.Windows.Forms.Timer t = new System.Windows.Forms.Timer(); t.Interval = 1000;
+            MethodInvoker poner = delegate
+            {
+                if (tick % 3 == 0) { en = LeerEnlace(); wf = en != null && en.Tipo == "WiFi" ? LeerWifi() : null; }
+                if (tick % 10 == 0) lim = LimiteGB();
+                tick++;
+                long rx, tx; Trafico(out rx, out tx);
+                long ts = Stopwatch.GetTimestamp();
+                if (rx0 >= 0 && ts > ts0)
+                {
+                    double s = (double)(ts - ts0) / Stopwatch.Frequency;
+                    baja = Math.Max(0, (rx - rx0) * 8.0 / s / 1000000);
+                    sube = Math.Max(0, (tx - tx0) * 8.0 / s / 1000000);
+                }
+                rx0 = rx; tx0 = tx; ts0 = ts;
+                l2.Text = TextoConexion(en, wf);
+                l3.Text = TextoAhora(en, baja, sube);
+                Nivel nd, ndat;
+                l4.Text = Diagnostico(en, wf, out nd);
+                l4.ForeColor = nd == Nivel.Gris ? Color.Empty : Semaforo.Color(nd, App.Oscuro);
+                ld.Text = TextoDatos(lim, out ndat);
+                ld.ForeColor = ndat == Nivel.Gris ? Color.Empty : Semaforo.Color(ndat, App.Oscuro);
+                lv.Text = TextoVeloc();
+                bv.Enabled = !veloCorre;
+            };
+            t.Tick += delegate { poner(); };
+            poner();
+            t.Start();
+            p.Disposed += delegate { t.Stop(); t.Dispose(); };
+            return p;
+        }
+
+        static Label Linea(float k, bool resaltada)
+        {
+            Label l = new Label();
+            l.Dock = DockStyle.Top;
+            l.Height = (int)(24 * k);
+            l.Padding = new Padding((int)(12 * k), (int)(3 * k), (int)(12 * k), 0);
+            l.AutoEllipsis = true;
+            l.Font = new Font(resaltada ? "Segoe UI Semibold" : "Segoe UI", 9f);
+            return l;
+        }
+
+        Label PanelLatencia()
         {
             Label l = new Label();
             float k = 1; try { k = l.DeviceDpi / 96f; } catch { }

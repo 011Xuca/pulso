@@ -281,7 +281,7 @@ namespace Xuca
     {
         public const string Nombre = "Pulso";
         // Al sacar una version nueva: cambiar esto y subir Pulso.exe a un Release de GitHub con el tag "v" + Version
-        public const string Version = "1.0.5";
+        public const string Version = "1.0.6";
 
         string Dir, Datos, CfgF, Exe;
         readonly List<Modulo> modulos = new List<Modulo>();
@@ -788,6 +788,22 @@ namespace Xuca
             }
             menuAj.Items.Add(pes);
             menuAj.Items.Add(Opc(T("Avisos…", "Alerts…"), false, delegate { Avisos.Mostrar(this, fv, oscuroAhora, icono); }));
+            // Tope de datos por mes: la pestana Red avisa al llegar al 80 % y al 100 %
+            ToolStripMenuItem lim = new ToolStripMenuItem(T("Límite de datos del mes", "Monthly data limit"));
+            double limActual; double.TryParse(Ajuste("datos_limite_gb") ?? "0", System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out limActual);
+            foreach (double g in new double[] { 0, 0.5, 1, 5, 10, 50, 100, 200, 300, 500, 1000 })
+            {
+                double gg = g;
+                string txt = g == 0 ? T("Sin límite", "No limit") : g < 1 ? (int)(g * 1000) + " MB" : g >= 1000 ? (g / 1000) + " TB" : g + " GB";
+                lim.DropDownItems.Add(Opc(txt, limActual == g, delegate
+                {
+                    Dictionary<string, string> d = new Dictionary<string, string>();
+                    d["datos_limite_gb"] = gg.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                    d["datos_alerta"] = "";   // si cambia el limite, vuelve a avisar
+                    GuardarAjustes(d);
+                }));
+            }
+            menuAj.Items.Add(lim);
             if (Win10) menuAj.Items.Add(Opc(T("Grabar sesiones solas al jugar", "Record sessions automatically while gaming"), sesionAuto, delegate { sesionAuto = !sesionAuto; GuardarAjuste("sesion_auto", sesionAuto ? "1" : "0"); ActualizarAutoSesion(); ActualizarTextos(); }));
             ToolStripMenuItem idi = new ToolStripMenuItem(T("Idioma", "Language"));
             idi.DropDownItems.Add(Opc("Español", Modulo.Idioma == "es", delegate { Modulo.Idioma = "es"; GuardarAjuste("idioma", "es"); ActualizarTextos(); }));
