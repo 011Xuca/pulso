@@ -2,17 +2,13 @@
 
 Todo lo que cambió en cada versión de **Pulso**. La más nueva va arriba.
 
-## v1.0.6
+## v1.0.5
 
 ### Nuevo
 - **Red con datos de verdad**: debajo del ping ahora ves la conexión (cable o Wi-Fi, placa, velocidad de enlace y, en Wi-Fi, señal, tipo y canal), el tráfico en vivo (bajada y subida), tu IP, el router con su ping y los DNS.
 - **Diagnóstico de red**: compara el router con internet y te dice dónde está el problema: tu red (Wi-Fi, cable o router), tu proveedor, o la placa de red si descarta paquetes.
 - **Probar velocidad**: un botón mide la bajada y la subida (con el pico) y te dice desde qué ciudad y proveedor sale tu internet. Solo lo ves vos: no se guarda. Gasta datos y recién ahí se conecta a speed.cloudflare.com e ipinfo.io.
 - **Consumo de datos y límite del mes**: Pulso cuenta lo que usás por día y por mes (mientras está abierto). Si elegís un tope en Ajustes → Límite de datos del mes (de 500 MB a 1 TB), avisa al llegar al 80 % y al 100 %.
-
-## v1.0.5
-
-### Nuevo
 - **Semáforo en todos los avisos**: cada aviso lleva una marca y un color: ● OK, ▲ aviso o posible falla, ■ falla, ○ informativo. Se ve en Errores, Sesión, Red, USB, Rendimiento y hardware, con buen contraste en tema claro y oscuro.
 - **Ajustes → Avisos…**: elegís de qué te avisa Pulso (por pestaña) y desde qué nivel: todo, avisos y fallas, o solo fallas. Lo que apagás no se registra ni se cuenta. Todo viene activado.
 - **Ajustes → Pestañas**: los interruptores de las pestañas pasaron del menú de la bandeja a Ajustes, y una pestaña apagada ya no aparece en la barra.

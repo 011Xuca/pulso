@@ -10,8 +10,8 @@ Textos listos para pegar en Partner Center, y los pasos que quedan. La parte té
 - **Precio:** gratis. **Sistema:** Windows 10 versión 2004 (build 19041) o posterior, y Windows 11, x64.
 
 ## Paso a paso que queda
-1. **Probar la app** compilada y subir la versión a 1.0.6 (`Version` en `src/App.cs` y `app.manifest`).
-2. **Commit, push y un Release** con el tag `v1.0.6`: el workflow arma `Pulso.msix` y lo sube al Release.
+1. **Probar la app** compilada y subir la versión a 1.0.5 (`Version` en `src/App.cs` y `app.manifest`).
+2. **Commit, push y un Release** con el tag `v1.0.5`: el workflow arma `Pulso.msix` y lo sube al Release.
 3. **Política de privacidad:** `PRIVACY.md` tiene que estar en la rama `main` para que exista este enlace: `https://github.com/011Xuca/pulso/blob/main/PRIVACY.md`
 4. En Partner Center: **Start submission** → Pricing and availability, Properties, Age ratings, **Packages** (subir `Pulso.msix`), Store listings (abajo) y Notes for certification.
 5. Los secretos `PARTNER_CENTER_*` son opcionales: sirven para que las versiones siguientes se envíen solas. El primer envío es a mano.
@@ -63,7 +63,7 @@ Importante: Pulso pide permisos de administrador al abrir, porque los necesita p
 
 **Palabras de búsqueda (máx. 7, 30 caracteres cada una):** monitor de pc, overlay fps, temperatura cpu, ping, latencia, errores de windows, hardware
 
-**Novedades de esta versión (1.0.6):** La pestaña Red ahora muestra la conexión (Wi-Fi, velocidad, IP, router, DNS), el tráfico en vivo y un diagnóstico de dónde está el problema; sumamos una prueba de velocidad y el consumo de datos con límite mensual. Incluye lo de la 1.0.5: semáforo de colores, Ajustes → Avisos, salud estimada del HDD y grabación automática de sesiones.
+**Novedades de esta versión (1.0.5):** La pestaña Red ahora muestra la conexión (Wi-Fi, velocidad, IP, router, DNS), el tráfico en vivo y un diagnóstico de dónde está el problema; sumamos una prueba de velocidad y el consumo de datos con límite mensual. Además: semáforo de colores, Ajustes → Avisos, salud estimada del HDD y grabación automática de sesiones.
 
 ## Ficha en inglés (English)
 
@@ -102,7 +102,7 @@ Important: Pulso asks for administrator rights on startup, because it needs them
 
 **Search terms (max 7, 30 characters each):** pc monitor, fps overlay, cpu temperature, ping monitor, hardware monitor, bluescreen, game performance
 
-**What's new in this version (1.0.6):** The Network tab now shows your connection (Wi-Fi, speed, IP, router, DNS), live traffic and a diagnosis of where the problem is; we added a speed test and data usage with a monthly limit. It includes 1.0.5: traffic-light colors, Settings → Alerts, estimated HDD health and automatic session recording.
+**What's new in this version (1.0.5):** The Network tab now shows your connection (Wi-Fi, speed, IP, router, DNS), live traffic and a diagnosis of where the problem is; we added a speed test and data usage with a monthly limit. Also: traffic-light colors, Settings → Alerts, estimated HDD health and automatic session recording.
 
 ## Notes for certification (en inglés, máx. 2000 caracteres; pegar tal cual)
 ```
