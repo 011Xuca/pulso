@@ -27,7 +27,7 @@ namespace Xuca
         const string Servidor = "https://speed.cloudflare.com";
         // Se prueban en orden: el primero que conteste sirve (algunos proveedores de internet bloquean alguno de ellos)
         static readonly string[] Ubicadores = { "https://ipwho.is/", "https://ipapi.co/json/" };
-        const int SegBaja = 8, SegSube = 6;
+        internal const int SegBaja = 8, SegSube = 6;   // segundos de cada fase (la ventana los usa para el grafico)
 
         class Fase { public long Bytes; public volatile bool Fin; }
 

@@ -333,9 +333,11 @@ namespace Xuca
         // ---------- Prueba de velocidad (boton) ----------
         void AbrirVeloc(Control desde)
         {
-            using (VelocForm f = new VelocForm(Idioma == "en"))
+            Form dueno = desde.FindForm();
+            using (VelocForm f = new VelocForm(Idioma == "en", App.Oscuro))
             {
-                f.ShowDialog(desde.FindForm());
+                if (dueno != null) f.Icon = dueno.Icon;
+                f.ShowDialog(dueno);
                 if (f.Resultado != null) veloRes = f.Resultado;
             }
         }
@@ -343,11 +345,11 @@ namespace Xuca
         string TextoVeloc()
         {
             ResVeloc r = veloRes;
-            if (r == null) return T("Mide la velocidad máxima de tu conexión y desde dónde sale (gasta datos: pueden ser cientos de MB). Solo lo ves vos: el resultado no se guarda.",
-                "Measures the top speed of your connection and where it comes from (uses data: it can be hundreds of MB). Only you see it: the result is not saved.");
+            if (r == null) return T("Mide la velocidad máxima de tu conexión y desde dónde sale (consume datos de tu internet: pueden ser cientos de MB; no usa tu RAM ni tu disco). Solo lo ves vos: el resultado no se guarda.",
+                "Measures the top speed of your connection and where it comes from (it uses your internet data: it can be hundreds of MB; it does not use your RAM or disk). Only you see it: the result is not saved.");
             if (r.Fallo) return T("No se pudo hacer la prueba: no hay conexión o algo la bloquea (firewall, VPN o proxy).", "The test could not run: there is no connection or something is blocking it (firewall, VPN or proxy).");
             string a = T("Última prueba (", "Last test (") + r.Cuando.ToString("HH:mm") + "):   ↓ " + T("bajada: pico ", "download: peak ") + Dec(r.BajaPico) + " Mbps (" + T("promedio ", "average ") + Dec(r.BajaProm) + ")"
-                + "   ↑ " + T("subida: pico ", "upload: peak ") + Dec(r.SubePico) + " Mbps (" + T("promedio ", "average ") + Dec(r.SubeProm) + ")   ·   " + T("gastó ", "used ") + BytesTexto(r.Bytes);
+                + "   ↑ " + T("subida: pico ", "upload: peak ") + Dec(r.SubePico) + " Mbps (" + T("promedio ", "average ") + Dec(r.SubeProm) + ")";
             List<string> lugar = new List<string>();
             foreach (string s in new string[] { r.Ciudad, r.Region, r.Pais }) if (!string.IsNullOrEmpty(s) && !lugar.Contains(s)) lugar.Add(s);
             string b = lugar.Count > 0 ? string.Join(", ", lugar.ToArray()) : T("no se pudo saber", "could not be found");
@@ -501,17 +503,11 @@ namespace Xuca
             return r;
         }
 
-        string TextoAhora(Enlace e, double baja, double sube)
+        string TextoAhora(double baja, double sube)
         {
             if (!Activo) return "";
             string r = T("Ahora: ", "Now: ");
             r += baja >= 0 ? "↓ " + T("bajada ", "down ") + Dec(baja) + " Mbps   ↑ " + T("subida ", "up ") + Dec(sube) + " Mbps" : T("midiendo el tráfico...", "measuring traffic...");
-            if (e != null)
-            {
-                if (e.Ip != null) r += "   ·   IP " + e.Ip;
-                if (e.Gw != null) r += "   ·   " + T("router ", "router ") + e.Gw + (routerAhora >= 0 ? " (" + routerAhora + " ms)" : T(" (no responde al ping)", " (no ping answer)"));
-                if (!string.IsNullOrEmpty(e.Dns)) r += "   ·   DNS " + e.Dns;
-            }
             return r;
         }
 
@@ -794,7 +790,7 @@ namespace Xuca
                 }
                 rx0 = rx; tx0 = tx; ts0 = ts;
                 l2.Text = TextoConexion(en, wf);
-                l3.Text = TextoAhora(en, baja, sube);
+                l3.Text = TextoAhora(baja, sube);
                 Nivel nd, ndat;
                 l4.Text = Diagnostico(en, wf, out nd);
                 l4.ForeColor = nd == Nivel.Gris ? Color.Empty : Semaforo.Color(nd, App.Oscuro);

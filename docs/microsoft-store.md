@@ -63,7 +63,7 @@ Importante: Pulso pide permisos de administrador al abrir, porque los necesita p
 
 **Palabras de búsqueda (máx. 7, 30 caracteres cada una):** monitor de pc, overlay fps, temperatura cpu, ping, latencia, errores de windows, hardware
 
-**Novedades de esta versión (1.0.5):** La pestaña Red ahora muestra la conexión (Wi-Fi, velocidad, IP, router, DNS), el tráfico en vivo y un diagnóstico de dónde está el problema; sumamos una prueba de velocidad y el consumo de datos con límite mensual. Además: semáforo de colores, Ajustes → Avisos, salud estimada del HDD y grabación automática de sesiones.
+**Novedades de esta versión (1.0.5):** La pestaña Red ahora muestra la conexión (Wi-Fi y velocidad), el tráfico en vivo y un diagnóstico de dónde está el problema; sumamos una prueba de velocidad y el consumo de datos con límite mensual. Además: semáforo de colores, Ajustes → Avisos, salud estimada del HDD y grabación automática de sesiones.
 
 ## Ficha en inglés (English)
 
@@ -102,7 +102,7 @@ Important: Pulso asks for administrator rights on startup, because it needs them
 
 **Search terms (max 7, 30 characters each):** pc monitor, fps overlay, cpu temperature, ping monitor, hardware monitor, bluescreen, game performance
 
-**What's new in this version (1.0.5):** The Network tab now shows your connection (Wi-Fi, speed, IP, router, DNS), live traffic and a diagnosis of where the problem is; we added a speed test and data usage with a monthly limit. Also: traffic-light colors, Settings → Alerts, estimated HDD health and automatic session recording.
+**What's new in this version (1.0.5):** The Network tab now shows your connection (Wi-Fi and speed), live traffic and a diagnosis of where the problem is; we added a speed test and data usage with a monthly limit. Also: traffic-light colors, Settings → Alerts, estimated HDD health and automatic session recording.
 
 ## Notes for certification (en inglés, máx. 2000 caracteres; pegar tal cual)
 ```
