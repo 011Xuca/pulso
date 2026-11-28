@@ -221,17 +221,17 @@ namespace Xuca
                 using (Brush b = new SolidBrush(gris)) g.DrawString(T("promedio ", "average ") + prom + "Mbps", fUnidad, b, 32, 176);
                 if (x.BajaLimitada || x.SubeLimitada)
                     using (Brush b = new SolidBrush(alerta))
-                        g.DrawString((x.BajaLimitada ? T("Bajada", "Download") : T("Subida", "Upload")) + T(" sin medir: el servidor limita pruebas seguidas. Esperá unos minutos.", " not measured: the server limits tests in a row. Wait a few minutes."), fPeq, b, 32, 194);
+                        g.DrawString((x.BajaLimitada ? T("Bajada", "Download") : T("Subida", "Upload")) + T(" sin medir: los servidores no respondieron o limitan pruebas seguidas. Esperá unos minutos.", " not measured: the servers did not answer or limit tests in a row. Wait a few minutes."), fPeq, b, 32, 194);
             }
             else if (f == 3)
             {
                 bool lim = x.BajaLimitada || x.SubeLimitada;
-                using (Brush b = new SolidBrush(alerta)) g.DrawString(lim ? T("El servidor limitó la prueba", "The server limited the test") : T("No se pudo hacer la prueba", "The test could not run"), fAviso, b, 28, 134);
-                using (Brush b = new SolidBrush(gris)) g.DrawString(lim ? T("Hubo muchas pruebas seguidas desde tu conexión. Probá en unos minutos.", "There were too many tests in a row from your connection. Try in a few minutes.") : T("Revisá la conexión, el firewall, la VPN o el proxy.", "Check your connection, firewall, VPN or proxy."), fUnidad, b, 30, 160);
+                using (Brush b = new SolidBrush(alerta)) g.DrawString(lim ? T("Los servidores no dejaron medir", "The servers did not allow the test") : T("No se pudo hacer la prueba", "The test could not run"), fAviso, b, 28, 134);
+                using (Brush b = new SolidBrush(gris)) g.DrawString(lim ? T("No respondieron o hubo muchas pruebas seguidas. Probá en unos minutos.", "They did not answer or there were too many tests in a row. Try in a few minutes.") : T("Revisá la conexión, el firewall, la VPN o el proxy.", "Check your connection, firewall, VPN or proxy."), fUnidad, b, 30, 160);
             }
             else
                 using (Brush b = new SolidBrush(gris)) g.DrawString(T("Preparando...", "Getting ready..."), fAviso, b, 28, 138);
-            using (Brush b = new SolidBrush(gris)) g.DrawString("speed.cloudflare.com", fPeq, b, 448, 134, Der);
+            using (Brush b = new SolidBrush(gris)) g.DrawString(f >= 1 ? x.Servidor : "speed.cloudflare.com", fPeq, b, 448, 134, Der);
 
             const float izq = 62, der = 448, arriba = 214, abajo = 386;
             float anchoBaja = (der - izq) * Veloc.SegBaja / (float)(Veloc.SegBaja + Veloc.SegSube), xDiv = izq + anchoBaja;

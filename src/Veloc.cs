@@ -19,7 +19,8 @@ namespace Xuca
         public long Bytes;                                       // lo que gasto la prueba (bajada + subida)
         public string Ip, Ciudad, Region, Pais, Proveedor;
         public volatile bool Fallo, Listo;                       // Listo = termino (bien o mal); si se cancelo, queda en false
-        public bool BajaLimitada, SubeLimitada;                  // el servidor limito esa fase (429): no se pudo medir
+        public bool BajaLimitada, SubeLimitada;                  // ningun servidor dejo medir esa fase (429 o no respondieron)
+        public string Servidor = "speed.cloudflare.com";         // de donde se midio la bajada
         public DateTime Cuando;
     }
 
@@ -31,7 +32,11 @@ namespace Xuca
         internal const int SegBaja = 8, SegSube = 6;   // segundos de cada fase (la ventana los usa para el grafico)
 
         // Limitado = el servidor contesto 429 (muchas pruebas seguidas desde la misma IP): se corta esa fase y se avisa, no se muestra un 0
-        class Fase { public long Bytes; public volatile bool Fin, Limitado; }
+        // Si el primero no deja bajar (limite o no responde), se prueba el siguiente: son archivos de prueba publicos en CDN
+        static readonly string[] Bajadas = { Servidor + "/__down?bytes=50000000", "https://cachefly.cachefly.net/100mb.test", "https://proof.ovh.net/files/100Mb.dat" };
+
+        // Url = lo que se baja en esa fase. SinDatos = no llego ni un byte y hubo 429 o varios errores seguidos: se corta y se sigue con el siguiente
+        class Fase { public long Bytes; public volatile bool Fin, Limitado; public volatile int Errores; public string Url; public bool SinDatos { get { return Limitado || Errores >= 6; } } }
 
         static bool EsLimite(Exception e)
         {
@@ -63,11 +68,16 @@ namespace Xuca
                 if (cancelar()) return;
                 double pico; long b; bool lim;
                 avance(1, 0);
-                r.BajaProm = Correr(Bajar, 4, SegBaja, delegate (double v) { avance(1, v); }, cancelar, out pico, out b, out lim);
-                r.BajaPico = pico; r.Bytes += b; r.BajaLimitada = lim;
-                if (cancelar()) return;
+                foreach (string u in Bajadas)
+                {
+                    r.Servidor = new Uri(u).Host;
+                    r.BajaProm = Correr(Bajar, 4, SegBaja, delegate (double v) { avance(1, v); }, cancelar, u, out pico, out b, out lim);
+                    r.BajaPico = pico; r.Bytes += b; r.BajaLimitada = lim;
+                    if (cancelar()) return;
+                    if (!lim) break;   // este anduvo
+                }
                 avance(2, 0);
-                r.SubeProm = Correr(Subir, 3, SegSube, delegate (double v) { avance(2, v); }, cancelar, out pico, out b, out lim);
+                r.SubeProm = Correr(Subir, 3, SegSube, delegate (double v) { avance(2, v); }, cancelar, Servidor + "/__up", out pico, out b, out lim);
                 r.SubePico = pico; r.Bytes += b; r.SubeLimitada = lim;
                 if (cancelar()) return;
                 r.Fallo = r.BajaProm <= 0 && r.SubeProm <= 0;
@@ -127,9 +137,10 @@ namespace Xuca
         }
 
         // Corre varios hilos durante "seg" segundos y mide cada 250 ms. Devuelve el promedio (Mbps); pico = el mejor segundo seguido.
-        static double Correr(ParameterizedThreadStart trabajo, int hilos, int seg, Action<double> avance, Func<bool> cancelar, out double pico, out long bytes, out bool limitado)
+        static double Correr(ParameterizedThreadStart trabajo, int hilos, int seg, Action<double> avance, Func<bool> cancelar, string url, out double pico, out long bytes, out bool limitado)
         {
             Fase f = new Fase();
+            f.Url = url;
             List<Thread> hs = new List<Thread>();
             for (int i = 0; i < hilos; i++)
             {
@@ -138,7 +149,7 @@ namespace Xuca
             List<long> ts = new List<long>(), bs = new List<long>();
             System.Diagnostics.Stopwatch sw = System.Diagnostics.Stopwatch.StartNew();
             pico = 0;
-            while (sw.ElapsedMilliseconds < seg * 1000 && !cancelar() && !(f.Limitado && Interlocked.Read(ref f.Bytes) == 0))
+            while (sw.ElapsedMilliseconds < seg * 1000 && !cancelar() && !(f.SinDatos && Interlocked.Read(ref f.Bytes) == 0))
             {
                 Thread.Sleep(250);
                 long ms = sw.ElapsedMilliseconds, b = Interlocked.Read(ref f.Bytes);
@@ -158,7 +169,7 @@ namespace Xuca
             f.Fin = true;
             foreach (Thread t in hs) t.Join(3000);
             bytes = Interlocked.Read(ref f.Bytes);
-            limitado = f.Limitado && bytes == 0;
+            limitado = f.SinDatos && bytes == 0;
             return dur > 0 ? total * 8.0 / dur / 1000000 : 0;
         }
 
@@ -171,7 +182,7 @@ namespace Xuca
                 HttpWebRequest q = null;
                 try
                 {
-                    q = Pedir(Servidor + "/__down?bytes=50000000", "GET", 10000);
+                    q = Pedir(f.Url, "GET", 10000);
                     using (WebResponse w = q.GetResponse())
                     using (Stream s = w.GetResponseStream())
                     {
@@ -183,6 +194,7 @@ namespace Xuca
                 catch (Exception e)
                 {
                     if (EsLimite(e)) { f.Limitado = true; return; }
+                    f.Errores++;
                     if (!f.Fin) Thread.Sleep(300);
                 }
             }
@@ -198,7 +210,7 @@ namespace Xuca
                 HttpWebRequest q = null;
                 try
                 {
-                    q = Pedir(Servidor + "/__up", "POST", 10000);
+                    q = Pedir(f.Url, "POST", 10000);
                     q.ContentType = "application/octet-stream";
                     q.AllowWriteStreamBuffering = false;
                     q.ContentLength = Largo;
@@ -219,6 +231,7 @@ namespace Xuca
                 catch (Exception e)
                 {
                     if (EsLimite(e)) { f.Limitado = true; return; }
+                    f.Errores++;
                     if (!f.Fin) Thread.Sleep(300);
                 }
             }
