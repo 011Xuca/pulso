@@ -264,11 +264,19 @@ namespace Xuca
             try
             {
                 InfoFija f = new InfoFija();
+                string idioma = Idioma;
                 try { LeerWmi(f); AnalizarRam(f); } catch (Exception ex) { LogErr("wmi", T("No se pudo leer la RAM/BIOS por WMI: ", "Could not read RAM/BIOS through WMI: ") + ex.Message); }
                 Fija = f;
                 AbrirPdh();
                 while (!parar)
                 {
+                    // El analisis de la RAM y la salud de los discos se arman al leer y quedan guardados: si cambio el idioma, se rehacen ya
+                    if (idioma != Idioma)
+                    {
+                        idioma = Idioma;
+                        try { AnalizarRam(f); } catch { }
+                        proximoPlan = proximoDirecto = DateTime.MinValue;
+                    }
                     if (reabrir && sens != null) { try { CerrarSens(sens); } catch { } sens = null; proximoIntento = DateTime.MinValue; }
                     reabrir = false;
                     if (sens == null && DateTime.Now >= proximoIntento)

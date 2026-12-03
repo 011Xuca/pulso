@@ -32,6 +32,7 @@ Everything that changed in each version of **Pulso**. The newest is on top. (Spa
 - The diagnosis finds Windows 10 and 11 NTFS errors.
 - With the internet down, latency shows "no response" and the loss in red (it used to stay on "Measuring...").
 - Settings are no longer lost when OneDrive or the antivirus have the file locked.
+- Switching language no longer leaves texts in the previous one (drive health, RAM analysis and buttons such as **Test speed**).
 
 ## v1.0.4
 

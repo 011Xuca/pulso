@@ -32,6 +32,7 @@ Todo lo que cambió en cada versión de **Pulso**. La más nueva va arriba.
 - El diagnóstico encuentra los errores de NTFS de Windows 10 y 11.
 - Con internet caído, la latencia muestra "sin respuesta" y la pérdida en rojo (antes quedaba en "Midiendo...").
 - Los ajustes ya no se pierden si OneDrive o el antivirus tienen tomado el archivo.
+- Al cambiar de idioma ya no quedan textos en el anterior (salud de los discos, análisis de la RAM y botones como **Probar velocidad**).
 
 ## v1.0.4
 
