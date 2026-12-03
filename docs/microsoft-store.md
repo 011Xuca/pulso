@@ -19,7 +19,7 @@ Textos listos para pegar en Partner Center, y los pasos que quedan. La parte té
 ## Properties
 - **Categoría:** Utilities & tools (Utilidades y herramientas).
 - **Política de privacidad (URL):** el enlace del paso 3.
-- **Sitio web:** `https://github.com/011Xuca/pulso`
+- **Sitio web:** `https://xuca.app/pulso`
 - **Soporte:** `https://github.com/011Xuca/pulso/issues`
 - **Requisitos de sistema:** Windows 10 2004 o posterior, 64 bits. Permisos de administrador.
 
@@ -36,7 +36,7 @@ Es una herramienta: sin violencia, sin contenido sexual, sin lenguaje fuerte, si
 ```
 Pulso Monitor vigila tu PC desde la bandeja del sistema (al lado del reloj) y, cuando algo falla, te dice qué pasó y qué probar.
 
-• Red y latencia: ping en vivo, promedio, variación (jitter), paquetes perdidos y ping al router. Avisa cuando se corta internet o sube el ping.
+• Red y latencia: ping en vivo, promedio, variación (jitter), paquetes perdidos y ping al router. Avisa cuando se corta internet o sube el ping. Tiene prueba de velocidad, consumo de datos con límite mensual y medición de DNS (lo cambia solo si lo confirmás).
 • USB: te dice qué aparato se desconectó (mouse, teclado, auriculares, Bluetooth...) y si volvió solo.
 • Rendimiento en juegos: overlay encima del juego con FPS, 1 % y 0.1 % low, frametime y temperaturas. Avisa cuando algo le saca el foco al juego.
 • Errores de Windows: pantallazos azules explicados, apagados inesperados, reinicios del driver de video, errores de disco y de hardware, y programas que se cierran solos.
@@ -44,7 +44,7 @@ Pulso Monitor vigila tu PC desde la bandeja del sistema (al lado del reloj) y, c
 • Grabador de sesión: mide unos minutos de uso real (o graba solo cuando abrís un juego, si lo activás) y arma un reporte con el cuello de botella y qué conviene hacer.
 • Semáforo: verde = OK, amarillo = posible falla, rojo = falla. En Ajustes → Avisos elegís de qué te avisa.
 
-Gratis, sin anuncios, sin cuenta y sin enviar tus datos a ningún lado: todo se guarda en tu PC.
+Gratis, sin anuncios, sin cuenta y sin telemetría: tus registros se guardan en tu PC.
 
 Importante: Pulso pide permisos de administrador al abrir, porque los necesita para leer los sensores reales. La temperatura y los vatios reales del procesador pueden requerir PawnIO, un driver gratuito y opcional que Pulso no instala. Funciona en Windows 10 (versión 2004 o posterior) y Windows 11.
 ```
@@ -60,7 +60,7 @@ Importante: Pulso pide permisos de administrador al abrir, porque los necesita p
 - Temperatura, uso y salud de procesador, placa de video, memoria y discos.
 - Reporte de sesión con el cuello de botella y qué hacer.
 - Avisos con semáforo que podés personalizar.
-- Gratis, sin cuenta y sin enviar datos.
+- Gratis, sin cuenta y sin telemetría.
 
 **Palabras de búsqueda (máx. 7, 30 caracteres cada una):** monitor de pc, overlay fps, temperatura cpu, ping, latencia, errores de windows, hardware
 
@@ -76,7 +76,7 @@ Importante: Pulso pide permisos de administrador al abrir, porque los necesita p
 ```
 Pulso Monitor watches your PC from the system tray (next to the clock) and, when something goes wrong, tells you what happened and what to try.
 
-• Network and latency: live ping, average, variation (jitter), lost packets and ping to your router. It warns you when the internet drops or the ping goes up.
+• Network and latency: live ping, average, variation (jitter), lost packets and ping to your router. It warns you when the internet drops or the ping goes up. It has a speed test, data usage with a monthly limit and DNS timing (it only changes it if you confirm).
 • USB: tells you which device disconnected (mouse, keyboard, headset, Bluetooth...) and whether it came back on its own.
 • Game performance: an overlay on top of the game with FPS, 1% and 0.1% lows, frametime and temperatures. It warns you when something takes focus away from the game.
 • Windows errors: explained blue screens, unexpected shutdowns, video driver resets, disk and hardware errors, and programs that close by themselves.
@@ -84,7 +84,7 @@ Pulso Monitor watches your PC from the system tray (next to the clock) and, when
 • Session recorder: measures a few minutes of real use (or records on its own when you open a game, if you turn it on) and builds a report with the bottleneck and what to do.
 • Traffic light: green = OK, yellow = possible failure, red = failure. In Settings → Alerts you choose what it warns you about.
 
-Free, no ads, no account and it doesn't send your data anywhere: everything is saved on your PC.
+Free, no ads, no account and no telemetry: your logs are saved on your PC.
 
 Important: Pulso asks for administrator rights on startup, because it needs them to read the real sensors. The real CPU temperature and watts may require PawnIO, a free, optional driver that Pulso does not install. It works on Windows 10 (version 2004 or later) and Windows 11.
 ```
@@ -100,9 +100,9 @@ Important: Pulso asks for administrator rights on startup, because it needs them
 - Temperature, load and health of processor, graphics card, memory and disks.
 - Session report with the bottleneck and what to do.
 - Traffic-light alerts you can customize.
-- Free, no account, no data sent anywhere.
+- Free, no account, no telemetry.
 
-**Search terms (max 7, 30 characters each):** pc monitor, fps overlay, cpu temperature, ping monitor, hardware monitor, bluescreen, game performance
+**Search terms (max 7, 30 characters each):** fps overlay, cpu temperature, hardware monitor, bluescreen, game performance, ping test, pc health
 
 **What's new in this version (1.0.5):** The Network tab now shows your connection (Wi-Fi and speed), live traffic and a diagnosis of where the problem is; we added a speed test, DNS timing and data usage with a monthly limit. Also: traffic-light colors, Settings → Alerts, estimated HDD health and automatic session recording.
 
