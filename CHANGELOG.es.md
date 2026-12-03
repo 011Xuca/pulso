@@ -2,6 +2,11 @@
 
 Todo lo que cambió en cada versión de **Pulso**. La más nueva va arriba.
 
+## v1.0.6
+
+### Arreglos
+- En los ajustes del **Overlay de rendimiento** el texto de "Ocultarlo cuando el juego no está al frente" se cortaba: la aclaración para OBS ahora va entera, debajo de la casilla.
+
 ## v1.0.5
 
 ### Nuevo

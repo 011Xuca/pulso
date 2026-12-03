@@ -1258,9 +1258,14 @@ namespace Xuca
             chkActivo = new CheckBox(); chkActivo.AutoSize = true;
             chkActivo.Text = T("Overlay activado (solo aparece cuando uno de estos juegos está abierto)", "Overlay enabled (only shows while one of these games is open)");
             chkActivo.CheckedChanged += Cambio; f.Controls.Add(chkActivo);
-            chkFrente = new CheckBox(); chkFrente.AutoSize = true; chkFrente.MaximumSize = new Size(540, 0);
-            chkFrente.Text = T("Ocultarlo cuando el juego no está al frente (destildalo para capturarlo con OBS: Captura de ventana > \"Pulso Overlay\")", "Hide it when the game isn't in front (untick it to capture it with OBS: Window Capture > \"Pulso Overlay\")");
+            chkFrente = new CheckBox(); chkFrente.AutoSize = true;
+            chkFrente.Text = T("Ocultarlo cuando el juego no está al frente", "Hide it when the game isn't in front");
             chkFrente.CheckedChanged += Cambio; f.Controls.Add(chkFrente);
+            // La aclaracion va en un Label aparte: un CheckBox con AutoSize no crece en alto al partir el texto y se cortaba
+            Label obs = new Label(); obs.AutoSize = true; obs.ForeColor = SystemColors.GrayText; obs.Margin = new Padding(20, 0, 3, 3);
+            obs.Text = T("Destildalo para capturarlo con OBS: Captura de ventana > \"Pulso Overlay\".", "Untick it to capture it with OBS: Window Capture > \"Pulso Overlay\".");
+            f.Controls.Add(obs);
+            f.SizeChanged += delegate { obs.MaximumSize = new Size(Math.Max(100, f.ClientSize.Width - f.Padding.Horizontal - obs.Margin.Horizontal), 0); };
 
             // Juegos
             GroupBox gp = Grupo(T("Juegos (nombre del proceso, sin .exe)", "Games (process name, without .exe)"), 150, pJuegos);

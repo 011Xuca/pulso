@@ -281,7 +281,7 @@ namespace Xuca
     {
         public const string Nombre = "Pulso";
         // Al sacar una version nueva: cambiar esto y subir Pulso.exe a un Release de GitHub con el tag "v" + Version
-        public const string Version = "1.0.5";
+        public const string Version = "1.0.6";
 
         string Dir, Datos, CfgF, Exe;
         readonly List<Modulo> modulos = new List<Modulo>();

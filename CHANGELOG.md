@@ -2,6 +2,11 @@
 
 Everything that changed in each version of **Pulso**. The newest is on top. (Spanish version: [CHANGELOG.es.md](CHANGELOG.es.md).)
 
+## v1.0.6
+
+### Fixes
+- In the **Performance overlay** settings the "Hide it when the game isn't in front" text was cut off: the OBS note now shows in full, under the checkbox.
+
 ## v1.0.5
 
 ### New
