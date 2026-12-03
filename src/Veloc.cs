@@ -31,6 +31,12 @@ namespace Xuca
         static readonly string[] Ubicadores = { "https://ipwho.is/", "https://ipapi.co/json/" };
         internal const int SegBaja = 8, SegSube = 6;   // segundos de cada fase (la ventana los usa para el grafico)
 
+        // Mientras la prueba llena la conexion el ping sube: la pestaña Red no lo tiene que tomar como falla (y 12 s mas, lo que
+        // tarda en salir de su promedio)
+        static int activas;
+        static DateTime termino = DateTime.MinValue;
+        internal static bool Ocupando { get { return activas > 0 || (DateTime.Now - termino).TotalSeconds < 12; } }
+
         // Limitado = el servidor contesto 429 (muchas pruebas seguidas desde la misma IP): se corta esa fase y se avisa, no se muestra un 0
         // Si el primero no deja bajar (limite o no responde), se prueba el siguiente: son archivos de prueba publicos en CDN
         static readonly string[] Bajadas = { Servidor + "/__down?bytes=50000000", "https://cachefly.cachefly.net/100mb.test", "https://proof.ovh.net/files/100Mb.dat" };
@@ -57,6 +63,7 @@ namespace Xuca
         public static void Medir(ResVeloc r, Action<int, double> avance, Func<bool> cancelar)
         {
             r.Cuando = DateTime.Now;
+            Interlocked.Increment(ref activas);
             try
             {
                 ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072;   // TLS 1.2
@@ -77,13 +84,14 @@ namespace Xuca
                     if (!lim) break;   // este anduvo
                 }
                 avance(2, 0);
-                r.SubeProm = Correr(Subir, 3, SegSube, delegate (double v) { avance(2, v); }, cancelar, Servidor + "/__up", out pico, out b, out lim);
+                r.SubeProm = Correr(Subir, 6, SegSube, delegate (double v) { avance(2, v); }, cancelar, Servidor + "/__up", out pico, out b, out lim);
                 r.SubePico = pico; r.Bytes += b; r.SubeLimitada = lim;
                 if (cancelar()) return;
                 r.Fallo = r.BajaProm <= 0 && r.SubeProm <= 0;
                 r.Listo = true;
             }
             catch { r.Fallo = true; r.Listo = true; }
+            finally { termino = DateTime.Now; Interlocked.Decrement(ref activas); }
         }
 
         // Ping a 1.1.1.1 con la conexion en reposo (antes de bajar o subir nada): la mediana de 5
@@ -136,7 +144,8 @@ namespace Xuca
             return m.Success && m.Groups[1].Value != "" ? m.Groups[1].Value : null;
         }
 
-        // Corre varios hilos durante "seg" segundos y mide cada 250 ms. Devuelve el promedio (Mbps); pico = el mejor segundo seguido.
+        // Corre varios hilos durante "seg" segundos y mide cada 250 ms. Devuelve el promedio (Mbps) sin contar el arranque (los primeros
+        // 1,5 s, cuando la conexion todavia esta subiendo la velocidad); pico = el mejor segundo seguido.
         static double Correr(ParameterizedThreadStart trabajo, int hilos, int seg, Action<double> avance, Func<bool> cancelar, string url, out double pico, out long bytes, out bool limitado)
         {
             Fase f = new Fase();
@@ -170,6 +179,8 @@ namespace Xuca
             foreach (Thread t in hs) t.Join(3000);
             bytes = Interlocked.Read(ref f.Bytes);
             limitado = f.SinDatos && bytes == 0;
+            int ar = ts.FindIndex(delegate (long x) { return x >= 1500; });
+            if (ar >= 0 && dur - ts[ar] / 1000.0 >= 1 && total > bs[ar]) { total -= bs[ar]; dur -= ts[ar] / 1000.0; }
             return dur > 0 ? total * 8.0 / dur / 1000000 : 0;
         }
 
@@ -204,13 +215,14 @@ namespace Xuca
         {
             Fase f = (Fase)o;
             byte[] buf = new byte[65536];
-            const int Largo = 8000000;
+            const int Largo = 25000000;   // grande y sin esperar el "100-continue": con pedidos chicos la subida mide a los saltos
             while (!f.Fin)
             {
                 HttpWebRequest q = null;
                 try
                 {
                     q = Pedir(f.Url, "POST", 10000);
+                    q.ServicePoint.Expect100Continue = false;
                     q.ContentType = "application/octet-stream";
                     q.AllowWriteStreamBuffering = false;
                     q.ContentLength = Largo;

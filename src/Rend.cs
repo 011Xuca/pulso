@@ -127,13 +127,18 @@ namespace Xuca
 
         // Robo de foco = otra ventana se pone adelante MIENTRAS JUGABAS y sin un gesto tuyo. En AlCambiar ni se anota si: el juego
         // no era la ventana de adelante; habia Alt, Windows o Ctrl apretadas o un boton del mouse (Alt+Tab, Win+D, Win+flechas, clic
-        // en la barra o en otra ventana); el juego se minimizo justo antes (boton minimizar); o lo nuevo es del sistema que abris
-        // vos (Inicio, busqueda, escritorio, Alt+Tab). Despues, en NivelFoco: si usaste la ventana nueva (entrada repartida en
+        // en la barra o en otra ventana); en los ultimos GestoMs usaste la tecla Windows, Alt+Tab, Inicio, la busqueda o la barra
+        // (el programa que abris asi tarda en aparecer, cuando ya soltaste la tecla); el juego se minimizo justo antes (boton
+        // minimizar); o lo nuevo es del sistema que abris vos (Inicio, busqueda, escritorio, Alt+Tab). Despues, en NivelFoco: si usaste la ventana nueva (entrada repartida en
         // UsoMinSeg o mas con el juego atras) no se avisa; si no estabas tocando nada hacia JugandoSeg (o es joystick, que Windows
         // no cuenta) o el programa arranco hace RecienAbiertoSeg o menos, hay duda: informativo ○, sin contar. Si no: ▲.
         // shortcut: mover el mouse sin parar frente a un cartel que aparecio solo cuenta como "usarlo"; si hace falta, contar solo clics y teclas.
         const double UsoMinSeg = 3, JugandoSeg = 10;
-        const int RecienAbiertoSeg = 30, GraciaMs = 500, MinimizoMs = 1000;
+        const int RecienAbiertoSeg = 30, GraciaMs = 500, MinimizoMs = 1000, GestoMs = 8000;
+        DateTime gestoTuyo = DateTime.MinValue;   // la ultima vez que fuiste vos a Windows (solo lo toca el hilo del foco)
+        [DllImport("user32.dll")] static extern IntPtr SetTimer(IntPtr h, IntPtr id, uint ms, IntPtr proc);
+        [DllImport("user32.dll")] static extern bool KillTimer(IntPtr h, IntPtr id);
+        static readonly Regex MenuDeVos = new Regex("^(startmenuexperiencehost|searchhost|searchapp|searchui)$", RegexOptions.IgnoreCase);
         internal static Nivel? NivelFoco(double usoSeg, int abiertoHaceSeg, double sinTocarSeg)
         {
             if (usoSeg >= UsoMinSeg) return null;
@@ -168,8 +173,16 @@ namespace Xuca
             if (hook == IntPtr.Zero) return;
             // EVENT_SYSTEM_MINIMIZESTART: minimizar el juego a mano llega ANTES del cambio de foco (un robo lo minimiza despues)
             IntPtr hookMin = SetWinEventHook(0x16, 0x16, IntPtr.Zero, alCambiar, 0, 0, 0);
-            try { MSG m; while (!parar && GetMessage(out m, IntPtr.Zero, 0, 0) > 0) { } }
-            finally { UnhookWinEvent(hook); if (hookMin != IntPtr.Zero) UnhookWinEvent(hookMin); tidFoco = 0; }
+            // Cada 50 ms (WM_TIMER en este mismo hilo) se mira la tecla Windows y el Alt+Tab: al cambiar la ventana ya pueden estar sueltas
+            IntPtr reloj = SetTimer(IntPtr.Zero, IntPtr.Zero, 50, IntPtr.Zero);
+            try { MSG m; while (!parar && GetMessage(out m, IntPtr.Zero, 0, 0) > 0) { if (m.msg == 0x113) MirarTeclas(); } }
+            finally { if (reloj != IntPtr.Zero) KillTimer(IntPtr.Zero, reloj); UnhookWinEvent(hook); if (hookMin != IntPtr.Zero) UnhookWinEvent(hookMin); tidFoco = 0; }
+        }
+
+        // Tecla Windows (0x5B / 0x5C) o Alt+Tab apretados con un juego abierto: lo que cambie enseguida lo hiciste vos
+        void MirarTeclas()
+        {
+            if (pidJuego != 0 && (Apretada(0x5B) || Apretada(0x5C) || (Apretada(0x12) && Apretada(0x09)))) gestoTuyo = DateTime.Now;
         }
 
         static bool Apretada(int vk) { return (GetAsyncKeyState(vk) & 0x8000) != 0; }
@@ -185,6 +198,12 @@ namespace Xuca
                 int antes = ultimoAdelante;
                 ultimoAdelante = pid;
                 if (juego == 0 || pid == 0) return;
+                // Inicio, busqueda, barra de tareas o Alt+Tab adelante: lo que se abra enseguida lo abriste vos, aunque en el medio vuelva el juego
+                StringBuilder cls = new StringBuilder(64);
+                GetClassName(hwnd, cls, 64);
+                bool deWindows = ClaseSwitch.IsMatch(cls.ToString());
+                if (!deWindows && pid != juego) { try { using (Process p = Process.GetProcessById(pid)) deWindows = MenuDeVos.IsMatch(p.ProcessName); } catch { } }
+                if (deWindows) gestoTuyo = DateTime.Now;
                 if (pid == juego)
                 {
                     // Volvio el juego: si se lo habian sacado, se avisa con cuanto duro
@@ -198,10 +217,8 @@ namespace Xuca
                 // Lo hiciste vos: Alt, Windows, Ctrl o un clic en el momento del cambio, o una ventana del sistema que abris vos
                 if (Apretada(0x12) || Apretada(0x5B) || Apretada(0x5C) || Apretada(0x11) || Apretada(0x01) || Apretada(0x02)) return;
                 if ((DateTime.Now - juegoMinimizado).TotalMilliseconds < MinimizoMs) return;   // lo minimizaste vos (boton o atajo)
+                if (deWindows || (DateTime.Now - gestoTuyo).TotalMilliseconds < GestoMs) return;   // fuiste vos con la tecla Windows, Alt+Tab o la barra
                 double sinTocar = (DateTime.Now - UltimaEntrada()).TotalSeconds;
-                StringBuilder cls = new StringBuilder(64);
-                GetClassName(hwnd, cls, 64);
-                if (ClaseSwitch.IsMatch(cls.ToString())) return;
                 string nom = ""; int hace = -1;
                 try { using (Process p = Process.GetProcessById(pid)) { nom = p.ProcessName; hace = (int)(DateTime.Now - p.StartTime).TotalSeconds; } } catch { }
                 if (nom == "" || DeVos.IsMatch(nom)) return;
@@ -284,8 +301,8 @@ namespace Xuca
                 L.Add(T("  " + quien + " se abrió hace " + r.AbiertoHace + " s y quedó adelante del juego " + atras + ". Si lo abriste vos (un acceso directo, un script, Brío), es normal; si no, algo lo abrió solo (una tarea programada, un instalador o un programa del inicio).",
                         "  " + quien + " started " + r.AbiertoHace + " s earlier and stayed in front of the game " + atras + ". If you opened it yourself (a shortcut, a script, Brío), that is normal; if not, something opened it by itself (a scheduled task, an installer or a startup program)."));
             else
-                L.Add(T("  " + quien + " se puso adelante sin un Alt+Tab, la tecla Windows ni un clic en ese momento, y no lo usaste; el juego quedó atrás " + atras + ". Si lo abriste vos, es normal.",
-                        "  " + quien + " came to the front without an Alt+Tab, the Windows key or a click at that moment, and you did not use it; the game stayed in the background " + atras + ". If you opened it yourself, that is normal."));
+                L.Add(T("  " + quien + " se puso adelante sin que usaras antes la tecla Windows, Alt+Tab o la barra de tareas ni hicieras clic en ese momento, y no lo usaste; el juego quedó atrás " + atras + ". Si lo abriste vos, es normal.",
+                        "  " + quien + " came to the front without you using the Windows key, Alt+Tab or the taskbar before, or clicking at that moment, and you did not use it; the game stayed in the background " + atras + ". If you opened it yourself, that is normal."));
             L.Add(T("  Eso da un tirón o te saca del juego; en pantalla completa exclusiva, además lo minimiza.", "  That causes a stutter or takes you out of the game; in exclusive fullscreen it also minimizes it."));
             L.Add("");
             L.Add(T("QUÉ PROBAR:", "WHAT TO TRY:"));

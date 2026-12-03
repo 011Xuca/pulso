@@ -7,7 +7,7 @@ Todo lo que cambió en cada versión de **Pulso**. La más nueva va arriba.
 ### Nuevo
 - **Red con datos de verdad**: debajo del ping ahora ves la conexión (cable o Wi-Fi, placa, velocidad de enlace y, en Wi-Fi, señal, tipo y canal), el tráfico en vivo (bajada y subida) y el ping al router.
 - **Diagnóstico de red**: compara el router con internet y te dice dónde está el problema: tu red (Wi-Fi, cable o router), tu proveedor, o la placa de red si descarta paquetes.
-- **Probar velocidad**: un botón abre una pantalla con velocímetro que mide ping, bajada y subida (con el pico) y te dice desde qué ciudad y proveedor sale tu internet. Solo lo ves vos: no se guarda. Gasta datos y recién ahí se conecta a speed.cloudflare.com (o a CacheFly u OVH si Cloudflare limita la bajada) e ipwho.is (o ipapi.co).
+- **Probar velocidad**: un botón abre una pantalla con un gráfico en vivo que mide ping, bajada y subida (con el pico) y te dice desde qué ciudad y proveedor sale tu internet. Solo lo ves vos: no se guarda. Gasta datos y recién ahí se conecta a speed.cloudflare.com (o a CacheFly u OVH si Cloudflare limita la bajada) e ipwho.is (o ipapi.co).
 - **Consumo de datos y límite del mes**: Pulso cuenta lo que usás por día y por mes (mientras está abierto). Si elegís un tope en Ajustes → Límite de datos del mes (de 500 MB a 1 TB), avisa al llegar al 80 % y al 100 %.
 - **Semáforo en todos los avisos**: cada aviso lleva una marca y un color: ● OK, ▲ aviso o posible falla, ■ falla, ○ informativo. Se ve en Errores, Sesión, Red, USB, Rendimiento y hardware, con buen contraste en tema claro y oscuro.
 - **Ajustes → Avisos…**: elegís de qué te avisa Pulso (por pestaña) y desde qué nivel: todo, avisos y fallas, o solo fallas. Lo que apagás no se registra ni se cuenta. Todo viene activado.
@@ -20,8 +20,8 @@ Todo lo que cambió en cada versión de **Pulso**. La más nueva va arriba.
 - **Errores**: los avisos repetidos dicen "x N en la última hora" y hay un botón **Abrir minidumps** cuando hubo pantallazo.
 
 ### Cambios
-- **Aviso de foco más justo**: solo avisa si estabas jugando y otra ventana se puso adelante sin Alt+Tab, tecla Windows, clic ni minimizar. Si abrís y usás otro programa a propósito, no avisa. Cuando hay una opción de **Brío** que ayuda (Game Bar, Widgets), la sugiere.
-- **Errores de Windows más exactos**: se avisan los pantallazos que Windows no llegó a guardar, el apagado con el botón o en suspensión ya no se achaca a la fuente, los errores de hardware corregidos no se mezclan con los fatales, hay más códigos de pantallazo explicados y los textos dicen "indicio" cuando no hay prueba de la causa.
+- **Aviso de foco más justo**: solo avisa si estabas jugando y otra ventana se puso adelante sin Alt+Tab, tecla Windows, clic ni minimizar (ni en los 8 segundos después de usar la tecla Windows, Inicio, la barra de tareas o Alt+Tab). Si abrís y usás otro programa a propósito, no avisa. Cuando hay una opción de **Brío** que ayuda (Game Bar, Widgets), la sugiere.
+- **Errores de Windows más exactos**: se avisan los pantallazos que Windows no llegó a guardar, un apagado sin cerrar Windows queda en ▲ y aclara que si fuiste vos (botón de la fuente, desenchufar, botón de encendido) no hay nada que arreglar, porque Windows no lo distingue de un corte de luz, los errores de hardware corregidos no se mezclan con los fatales, hay más códigos de pantallazo explicados y los textos dicen "indicio" cuando no hay prueba de la causa.
 - **Overlay de rendimiento**: la ventana de ajustes tiene pestañas (Juegos, Plantilla, Mostrar, Estilo y posición) y abre entera aunque uses zoom de pantalla.
 - **BIOS**: muestra versión y fecha, sin la marca del fabricante.
 
