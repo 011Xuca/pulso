@@ -53,6 +53,7 @@ Importante: Pulso pide permisos de administrador al abrir, porque los necesita p
 - Latencia, jitter y pérdida de paquetes en vivo, con avisos cuando se corta internet.
 - Diagnóstico de red (tu red o tu proveedor), Wi-Fi, tráfico en vivo y prueba de velocidad.
 - Consumo de datos con límite mensual.
+- Mide los DNS, y los cambia solo si lo confirmás (con vuelta atrás).
 - Detecta qué aparato USB se desconectó y si volvió.
 - Overlay de FPS, 1 % y 0.1 % low y temperaturas encima del juego.
 - Explica pantallazos azules, apagados inesperados y errores de disco o de video.
@@ -63,7 +64,7 @@ Importante: Pulso pide permisos de administrador al abrir, porque los necesita p
 
 **Palabras de búsqueda (máx. 7, 30 caracteres cada una):** monitor de pc, overlay fps, temperatura cpu, ping, latencia, errores de windows, hardware
 
-**Novedades de esta versión (1.0.5):** La pestaña Red ahora muestra la conexión (Wi-Fi y velocidad), el tráfico en vivo y un diagnóstico de dónde está el problema; sumamos una prueba de velocidad y el consumo de datos con límite mensual. Además: semáforo de colores, Ajustes → Avisos, salud estimada del HDD y grabación automática de sesiones.
+**Novedades de esta versión (1.0.5):** La pestaña Red ahora muestra la conexión (Wi-Fi y velocidad), el tráfico en vivo y un diagnóstico de dónde está el problema; sumamos una prueba de velocidad, una medición de DNS y el consumo de datos con límite mensual. Además: semáforo de colores, Ajustes → Avisos, salud estimada del HDD y grabación automática de sesiones.
 
 ## Ficha en inglés (English)
 
@@ -92,6 +93,7 @@ Important: Pulso asks for administrator rights on startup, because it needs them
 - Live latency, jitter and packet loss, with alerts when the internet drops.
 - Network diagnosis (your network or your provider), Wi-Fi, live traffic and a speed test.
 - Data usage with a monthly limit.
+- DNS timing, with an optional change you confirm and can undo.
 - Detects which USB device disconnected and whether it came back.
 - FPS, 1% and 0.1% low and temperature overlay on top of the game.
 - Explains blue screens, unexpected shutdowns and disk or video errors.
@@ -102,7 +104,7 @@ Important: Pulso asks for administrator rights on startup, because it needs them
 
 **Search terms (max 7, 30 characters each):** pc monitor, fps overlay, cpu temperature, ping monitor, hardware monitor, bluescreen, game performance
 
-**What's new in this version (1.0.5):** The Network tab now shows your connection (Wi-Fi and speed), live traffic and a diagnosis of where the problem is; we added a speed test and data usage with a monthly limit. Also: traffic-light colors, Settings → Alerts, estimated HDD health and automatic session recording.
+**What's new in this version (1.0.5):** The Network tab now shows your connection (Wi-Fi and speed), live traffic and a diagnosis of where the problem is; we added a speed test, DNS timing and data usage with a monthly limit. Also: traffic-light colors, Settings → Alerts, estimated HDD health and automatic session recording.
 
 ## Notes for certification (en inglés, máx. 2000 caracteres; pegar tal cual)
 ```
@@ -110,13 +112,13 @@ Pulso Monitor is a free PC monitoring tool that lives in the notification area. 
 
 Restricted capabilities:
 - runFullTrust: the app is a desktop (.NET Framework 4.8 WinForms) application.
-- allowElevation: the executable requests administrator rights (requireAdministrator) because reading the real hardware sensors (CPU/GPU/disk temperatures, power, drive SMART data through WMI, performance counters) requires them. The app only reads this information; it does not change system settings. Without elevation the app does not start.
+- allowElevation: the executable requests administrator rights (requireAdministrator) because reading the real hardware sensors (CPU/GPU/disk temperatures, power, drive SMART data through WMI, performance counters) requires them. The only system setting the app can change is the DNS server (see Network). Without elevation it does not start.
 
 The app does not install or bundle any kernel driver. The sensor library can use PawnIO (a free, signed, open source third-party driver) if the user installed it on their own; the app only shows a link/winget command and never downloads or installs it.
 
-Network: ICMP pings to 1.1.1.1, 8.8.8.8 and the user's default gateway to measure latency. The self-update code is disabled when the app runs packaged (the Store updates it). The only other traffic is the optional "Test speed" button, which only on click downloads and uploads test data from speed.cloudflare.com (or public test files from cachefly.cachefly.net / proof.ovh.net if it limits the download) and queries ipwho.is (or ipapi.co) for the user's city and provider; nothing is saved. Data stays local in Documents\Pulso. Privacy policy: https://github.com/011Xuca/pulso/blob/main/PRIVACY.md
+Network: ICMP pings to 1.1.1.1, 8.8.8.8 and the user's default gateway to measure latency. The self-update code is disabled when the app runs packaged (the Store updates it). The only other traffic is the optional "Test speed" button, which only on click downloads and uploads test data from speed.cloudflare.com (or public test files from cachefly.cachefly.net / proof.ovh.net if it limits the download) and queries ipwho.is (or ipapi.co) for the user's city and provider; nothing is saved. The "DNS" window times queries to public DNS servers and changes the adapter's DNS (netsh) only after the user confirms; it can be restored there. Data stays local in Documents\Pulso. Privacy policy: https://github.com/011Xuca/pulso/blob/main/PRIVACY.md
 
-Donations: the main window has a button that opens the developer's Ko-fi page in the user's browser for voluntary support. It sells nothing in the app, unlocks no features and the app has no in-app purchases.
+Donations: a button opens the developer's Ko-fi page in the browser for voluntary support. It sells nothing and unlocks no features; there are no in-app purchases.
 ```
 
 ## Capturas de pantalla

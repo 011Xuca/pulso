@@ -342,6 +342,16 @@ namespace Xuca
             }
         }
 
+        void AbrirDns(Control desde)
+        {
+            Form dueno = desde.FindForm();
+            using (DnsForm f = new DnsForm(App, Idioma == "en"))
+            {
+                if (dueno != null) f.Icon = dueno.Icon;
+                f.ShowDialog(dueno);
+            }
+        }
+
         string TextoVeloc()
         {
             ResVeloc r = veloRes;
@@ -757,7 +767,7 @@ namespace Xuca
             float k = 1; try { k = lat.DeviceDpi / 96f; } catch { }
             Label l2 = Linea(k, false), l3 = Linea(k, false), ld = Linea(k, false), l4 = Linea(k, true);
             // Fila de la prueba de velocidad: el boton a la izquierda y el resultado (2 lineas) al lado
-            Panel fv = new Panel(); fv.Dock = DockStyle.Top; fv.Height = (int)(50 * k);
+            Panel fv = new Panel(); fv.Dock = DockStyle.Top; fv.Height = (int)(60 * k);
             Label lv = new Label(); lv.Dock = DockStyle.Fill; lv.Font = new Font("Segoe UI", 9f);
             lv.Padding = new Padding((int)(8 * k), (int)(5 * k), (int)(12 * k), 0);
             FlowLayoutPanel fb = new FlowLayoutPanel(); fb.Dock = DockStyle.Left; fb.AutoSize = true; fb.WrapContents = false;
@@ -765,6 +775,10 @@ namespace Xuca
             Button bv = MonitorSesion.Boton(fb, k);
             bv.Text = T("Probar velocidad", "Test speed");
             bv.Click += delegate { AbrirVeloc(bv); };
+            Button bd = MonitorSesion.Boton(fb, k);   // muestra el DNS que estas usando y abre la ventana para medirlos
+            bd.Text = "DNS";
+            bool releerDns = true;
+            bd.Click += delegate { AbrirDns(bd); releerDns = true; };
             fv.Controls.Add(lv); fv.Controls.Add(fb);   // el de la izquierda va ultimo
             Panel p = new Panel();
             p.Height = lat.Height + l2.Height + l3.Height + ld.Height + l4.Height + fv.Height;
@@ -781,6 +795,7 @@ namespace Xuca
             {
                 if (tick % 3 == 0) { en = LeerEnlace(); wf = en != null && en.Tipo == "WiFi" ? LeerWifi() : null; }
                 if (tick % 10 == 0) lim = LimiteGB();
+                if (releerDns || tick % 10 == 0) { bd.Text = "DNS: " + DnsRed.Nombre(DnsRed.Leer(null)); releerDns = false; }
                 tick++;
                 long rx, tx; Trafico(out rx, out tx);
                 long ts = Stopwatch.GetTimestamp();
