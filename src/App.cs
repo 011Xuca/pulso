@@ -919,13 +919,15 @@ namespace Xuca
         }
 
         Modulo panelExtraDe;
+        string panelExtraIdioma;
 
-        // Pide el panel propio del modulo elegido (sensores de PC, etc.) solo cuando cambio de modulo:
-        // asi no se reconstruye (y pierde sus timers) cada vez que se actualizan los textos.
+        // Pide el panel propio del modulo elegido (sensores de PC, etc.) solo cuando cambio de modulo o de idioma
+        // (sus botones se escriben al armarlo): asi no se reconstruye (y pierde sus timers) cada vez que se actualizan los textos.
         void ActualizarPanelExtra()
         {
-            if (panelExtraDe == actual) return;
+            if (panelExtraDe == actual && panelExtraIdioma == Modulo.Idioma) return;
             panelExtraDe = actual;
+            panelExtraIdioma = Modulo.Idioma;
             // El panel anterior se libera de verdad (Clear solo lo saca: su timer seguia andando para siempre)
             List<Control> viejos = new List<Control>();
             foreach (Control c in panelExtra.Controls) viejos.Add(c);
