@@ -516,6 +516,7 @@ namespace Xuca
         {
             nivel = Nivel.Gris;
             if (!Activo) return "";
+            if (Veloc.Ocupando) return T("Diagnóstico: hay una prueba de velocidad (el ping sube porque llena tu conexión: no es una falla).", "Diagnosis: a speed test is running or just ran (ping goes up because it fills your connection: it is not a failure).");
             bool router = rIni != null && routerProm >= 0;
             if (pingProm < 0 && pingAhora < 0)
             {
@@ -535,10 +536,11 @@ namespace Xuca
                 nivel = Nivel.Amarillo;
                 return T("Diagnóstico: señal Wi-Fi baja (" + w.Senal + " %): acercate al router o usá cable.", "Diagnosis: weak Wi-Fi signal (" + w.Senal + " %): move closer to the router or use a cable.");
             }
-            if (pingProm >= PingAmarillo || jitter >= JitterAmarillo || perdidos > 0)
+            // Un solo ping perdido en 10 s no alcanza para culpar a nadie (la linea de latencia igual lo muestra)
+            if (pingProm >= PingAmarillo || jitter >= JitterAmarillo || perdidos >= PerdidaRojo)
             {
                 nivel = Nivel.Amarillo;
-                if (router) return T("Diagnóstico: tu red local anda bien (router " + routerProm + " ms) pero internet tarda: el problema está fuera de tu casa (proveedor o servidor).", "Diagnosis: your local network is fine (router " + routerProm + " ms) but the internet is slow: the problem is outside your home (ISP or server).");
+                if (router) return T("Diagnóstico: tu router responde bien (" + routerProm + " ms); la demora está afuera de tu casa. Si dura unos segundos es normal; si se mantiene, es tu proveedor.", "Diagnosis: your router answers fine (" + routerProm + " ms); the delay is outside your home. A few seconds is normal; if it stays, it is your ISP.");
                 return T("Diagnóstico: internet tarda y no se pudo medir el router para saber dónde está el problema.", "Diagnosis: the internet is slow and the router could not be measured to tell where the problem is.");
             }
             if (e != null && e.Total >= 1000 && e.Malos * 100 >= e.Total)
@@ -655,7 +657,7 @@ namespace Xuca
                 }
                 fallos = 0;
                 // Lag: promedio de los ultimos 10 s comparado con lo mas bajo que se vio
-                mues.Enqueue(rtt);
+                if (Veloc.Ocupando) mues.Clear(); else mues.Enqueue(rtt);   // la prueba de velocidad sube el ping: no es lag
                 while (mues.Count > 40) mues.Dequeue();
                 if (mues.Count >= 40)
                 {

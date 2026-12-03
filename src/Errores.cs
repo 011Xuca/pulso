@@ -137,7 +137,7 @@ namespace Xuca
         }
 
         // ---------- Que es cada evento ----------
-        class Aviso { public string Tipo, Titulo; public List<string> Que = new List<string>(), Probar = new List<string>(), Pc = new List<string>(); public DateTime T; public List<string> Crudo = new List<string>(); public Nivel Nv = Nivel.Gris; public int Veces; }
+        class Aviso { public string Tipo, Titulo; public List<string> Que = new List<string>(), Probar = new List<string>(), Pc = new List<string>(); public DateTime T; public List<string> Crudo = new List<string>(); public Nivel Nv = Nivel.Gris; public int Veces; public bool Solo; }   // Solo = apagon sin boton ni reposo
 
         // ---------- Driver del adaptador de red (Wi-Fi o cable) ----------
         // Intel Wi-Fi (Netwtw14, Netwbw02, Netwsw00...), Intel Ethernet (e1dexpress...), Realtek, Qualcomm y MediaTek
@@ -177,6 +177,14 @@ namespace Xuca
         // Kernel-Power 41: dato 5 = SleepInProgress, dato 6 = PowerButtonTimestamp (distinto de 0: se mantuvo apretado el boton)
         static bool Prop0(EventRecord e, int i) { string s; Prop(e, i, out s); return s == "" || s == "0" || s.Equals("false", StringComparison.OrdinalIgnoreCase); }
 
+        // Boton de encendido mantenido: el dato 6, o LongPowerButtonPressDetected en los Windows que lo anotan. Muchas PCs de
+        // escritorio no anotan ninguno, y el boton de la fuente o desenchufar son identicos a un corte de luz.
+        static bool PorBoton(EventRecord e)
+        {
+            if (!Prop0(e, 6)) return true;
+            try { return Regex.IsMatch(e.ToXml(), "LongPowerButtonPressDetected.>true<"); } catch { return false; }
+        }
+
         // Que tan seguro es cada evento: Rojo = falla confirmada (se perdio lo que estaba andando o hay datos en riesgo),
         // Amarillo = Windows se recupero solo, lo corrigio el hardware o es un indicio (puede no ser nada si pasa una vez)
         static Nivel NivelDe(EventRecord e, string tipo)
@@ -185,7 +193,7 @@ namespace Xuca
             switch (tipo)
             {
                 case "pantallazo": return Nivel.Rojo;
-                case "apagon": return Prop0(e, 5) && Prop0(e, 6) ? Nivel.Rojo : Nivel.Amarillo;   // a mano o en reposo: no es una falla en si
+                case "apagon": return Nivel.Amarillo;   // nunca rojo: pudiste haber sido vos (boton de la fuente, desenchufar) y Windows no lo distingue
                 case "video": return prov == "Display" ? Nivel.Rojo : Nivel.Amarillo;                // 4101 = el driver se colgo de verdad
                 case "hardware": return e.Level.HasValue && e.Level.Value <= 2 ? Nivel.Rojo : Nivel.Amarillo;   // nivel 3 = corregido
                 case "disco": return (prov == "disk" && e.Id == 7) || (prov == "Microsoft-Windows-Ntfs" && e.Id == 55) ? Nivel.Rojo : Nivel.Amarillo;   // sector danado / sistema de archivos corrupto; el resto son reintentos
@@ -362,8 +370,8 @@ namespace Xuca
                     }
                     else if (hayTemps)
                         a.Pc.Add(T("→ Las temperaturas estaban normales justo antes: no parece ser calor.", "→ Temperatures were normal right before: it does not look like heat."));
-                    if (a.Tipo == "apagon" && a.Nv == Nivel.Rojo && !cpuCal && !gpuCal && p.Juego != "")   // Amarillo = con el boton o en reposo: no es la fuente
-                        a.Pc.Add(T("→ Estabas jugando (" + p.Juego + ")" + (Foto.Hay(p.GpuW) ? " con la placa a " + (int)p.GpuW + " W" : "") + ": un apagón de golpe jugando, sin calor, es un indicio de la fuente de poder (no lo confirma: probala con OCCT).", "→ You were playing (" + p.Juego + ")" + (Foto.Hay(p.GpuW) ? " with the card at " + (int)p.GpuW + " W" : "") + ": a sudden shutdown while gaming, without heat, hints at the power supply (it does not confirm it: test it with OCCT)."));
+                    if (a.Tipo == "apagon" && a.Solo && !cpuCal && !gpuCal && p.Juego != "")   // con el boton o en reposo no es la fuente
+                        a.Pc.Add(T("→ Estabas jugando (" + p.Juego + ")" + (Foto.Hay(p.GpuW) ? " con la placa a " + (int)p.GpuW + " W" : "") + ": si no la apagaste vos, un apagón de golpe jugando, sin calor, es un indicio de la fuente de poder (no lo confirma: probala con OCCT).", "→ You were playing (" + p.Juego + ")" + (Foto.Hay(p.GpuW) ? " with the card at " + (int)p.GpuW + " W" : "") + ": if you did not turn it off yourself, a sudden shutdown while gaming, without heat, hints at the power supply (it does not confirm it: test it with OCCT)."));
                     break;
                 case "app":
                     if (gpuCal || cpuCal) a.Pc.Add(T("→ La PC estaba muy caliente cuando se cerró: puede tener que ver.", "→ The PC was very hot when it closed: it may be related."));
@@ -463,14 +471,22 @@ namespace Xuca
                     a.Probar.Add(T("Si se repite, el archivo del pantallazo está en C:\\Windows\\Minidump: se puede abrir con WhoCrashed o BlueScreenView para ver qué driver fue.", "If it keeps happening, the crash file is in C:\\Windows\\Minidump: open it with WhoCrashed or BlueScreenView to see which driver it was."));
                     break;
                 case "apagon":
-                    a.Titulo = T("APAGÓN / REINICIO DE GOLPE", "SUDDEN SHUTDOWN / RESTART");
-                    a.Que.Add(T("La PC se apagó o se reinició de golpe, sin pantallazo azul y sin apagarse bien.", "The PC turned off or restarted suddenly, without a blue screen and without shutting down properly."));
-                    if (!Prop0(e, 6))
+                    a.Titulo = T("SE APAGÓ SIN CERRAR WINDOWS", "SHUT DOWN WITHOUT CLOSING WINDOWS");
+                    a.Que.Add(T("La PC se apagó o se reinició sin apagarse bien y sin pantallazo azul.", "The PC turned off or restarted without shutting down properly and without a blue screen."));
+                    if (PorBoton(e))
                         a.Que.Add(T("Windows anotó que se mantuvo apretado el botón de encendido: la apagaste a mano. Si fue porque estaba colgada, el cuelgue es lo que hay que investigar.", "Windows logged that the power button was held down: it was turned off by hand. If that was because it froze, the freeze is what to look into."));
-                    else if (!Prop0(e, 5))
-                        a.Que.Add(T("Se cortó mientras estaba en suspensión o hibernación: suele ser la batería agotada, un corte de luz o un driver que no supo despertar.", "It lost power while asleep or hibernating: usually a drained battery, a power cut or a driver that failed to wake up."));
                     else
-                        a.Que.Add(T("Si no fue un corte de luz ni el botón, los sospechosos más comunes son la fuente y la temperatura (es un indicio, no una causa confirmada).", "If it was not a power cut or the button, the most common suspects are the power supply and the temperature (a hint, not a confirmed cause)."));
+                    {
+                        a.Que.Add(T("¿Fuiste vos (el botón de la fuente, desenchufarla, el botón de reset o mantener apretado el de encendido)? Entonces no hay nada que arreglar: para Windows eso es igual que un corte de luz, y Pulso no puede distinguirlo. Para que no salga, apagala desde Inicio > Apagar.",
+                                    "Was it you (the power supply switch, unplugging it, the reset button or holding the power button)? Then there is nothing to fix: to Windows it looks the same as a power cut, and Pulso cannot tell them apart. To avoid this alert, shut down from Start > Shut down."));
+                        if (!Prop0(e, 5))
+                            a.Que.Add(T("Si no fuiste vos: se cortó en suspensión o hibernación; suele ser la batería agotada, un corte de luz o un driver que no supo despertar.", "If it was not you: it lost power while asleep or hibernating; usually a drained battery, a power cut or a driver that failed to wake up."));
+                        else
+                        {
+                            a.Solo = true;
+                            a.Que.Add(T("Si no fuiste vos ni se cortó la luz, los sospechosos más comunes son la fuente y la temperatura (es un indicio, no una causa confirmada).", "If it was not you and there was no power cut, the most common suspects are the power supply and the temperature (a hint, not a confirmed cause)."));
+                        }
+                    }
                     a.Probar.Add(T("Mirá las temperaturas en las pestañas CPU y GPU mientras jugás: que nada llegue al rojo.", "Check temperatures in the CPU and GPU tabs while gaming: nothing should reach red."));
                     a.Probar.Add(T("Si pasa con juegos pesados, la fuente puede quedarse corta. Probá con OCCT (prueba de fuente) para confirmarlo.", "If it happens with heavy games, the power supply may not be enough. Test with OCCT (power test) to confirm it."));
                     a.Probar.Add(T("Si tenés overclock o undervolt, sacalo.", "If you have overclock or undervolt, remove it."));
@@ -491,14 +507,16 @@ namespace Xuca
                     Match na = Regex.Match(Eventos.PrimeraLinea(e, 200), @"^(?:Miniport\s+)?(.+?)(?:\s+:\s|,\s*\{)");
                     string adap = na.Success ? " (" + na.Groups[1].Value.Trim() + ")" : "";
                     a.Titulo = T("DRIVER DEL ADAPTADOR DE RED", "NETWORK ADAPTER DRIVER");
-                    a.Que.Add(T("El driver del adaptador de red" + adap + " falló y Windows lo reinició: la conexión (Wi-Fi o cable) se corta unos segundos y vuelve, y el adaptador puede aparecer como desconectado en la pestaña USB.",
-                                "The network adapter driver" + adap + " failed and Windows restarted it: the connection (Wi-Fi or cable) drops for a few seconds and comes back, and the adapter may show up as disconnected in the USB tab."));
+                    a.Que.Add(T("El driver del adaptador de red" + adap + " falló y Windows intentó reiniciarlo: la conexión de ese adaptador (Wi-Fi o cable) se corta, y puede aparecer como desconectado en la pestaña USB. Normalmente vuelve en unos segundos.",
+                                "The network adapter driver" + adap + " failed and Windows tried to restart it: that adapter's connection (Wi-Fi or cable) drops, and it may show up as disconnected in the USB tab. It usually comes back in a few seconds."));
                     a.Que.Add(T("¿Es normal? Una vez suelta puede pasar (sobre todo al salir de la suspensión) y es un indicio, no una falla confirmada. Si se repite, no es normal: casi siempre es el driver o el ahorro de energía del adaptador, no tu internet ni el router.",
                                 "Is it normal? A single one can happen (especially when waking from sleep) and it is a hint, not a confirmed failure. If it keeps happening, it is not normal: it is usually the driver or the adapter's power saving, not your internet or the router."));
                     a.Probar.Add(T("Actualizá el driver desde la página del fabricante de tu notebook o placa madre, o desde Intel (Intel Driver & Support Assistant) si es un Wi-Fi Intel.", "Update the driver from your laptop or motherboard maker's page, or from Intel (Intel Driver & Support Assistant) if it is an Intel Wi-Fi."));
                     a.Probar.Add(T("Administrador de dispositivos > Adaptadores de red > tu adaptador > Propiedades > Administración de energía: destildá \"Permitir que el equipo apague este dispositivo para ahorrar energía\".", "Device Manager > Network adapters > your adapter > Properties > Power Management: untick \"Allow the computer to turn off this device to save power\"."));
                     a.Probar.Add(T("Opciones de energía > Cambiar la configuración avanzada > Configuración del adaptador inalámbrico > Modo de ahorro de energía: Rendimiento máximo.", "Power Options > Change advanced power settings > Wireless Adapter Settings > Power Saving Mode: Maximum Performance."));
                     a.Probar.Add(T("Fijate si pasa al suspender o reanudar la PC: si es así, es el ahorro de energía del adaptador o un driver viejo.", "Check whether it happens when the PC sleeps or wakes up: if so, it is the adapter's power saving or an old driver."));
+                    a.Probar.Add(T("Si el adaptador no vuelve a aparecer: apagá la PC, cortá la fuente (o desenchufala) 30 segundos y prendela. Si se repite así, puede ser la placa mal calzada o fallando.", "If the adapter does not come back: shut the PC down, switch off the power supply (or unplug it) for 30 seconds and turn it on. If it keeps happening like this, the card may be badly seated or failing."));
+                    a.Probar.Add(T("Si usás cable y no usás Wi-Fi, podés deshabilitar ese adaptador en el Administrador de dispositivos (el Bluetooth va aparte).", "If you use a cable and no Wi-Fi, you can disable that adapter in Device Manager (Bluetooth is separate)."));
                     break;
                 case "disco":
                     a.Titulo = T("ERROR DEL DISCO", "DRIVE ERROR");

@@ -7,7 +7,7 @@ Everything that changed in each version of **Pulso**. The newest is on top. (Spa
 ### New
 - **Real data in Network**: under the ping you now see the connection (wired or Wi-Fi, adapter, link speed and, on Wi-Fi, signal, type and channel), live traffic (download and upload) and the ping to the router.
 - **Network diagnosis**: it compares the router with the internet and tells you where the problem is: your network (Wi-Fi, cable or router), your provider, or the network adapter if it drops packets.
-- **Test speed**: a button opens a speedometer screen that measures ping, download and upload (with the peak) and tells you which city and provider your internet comes from. Only you see it: it is not saved. It uses data and only then connects to speed.cloudflare.com (or to CacheFly or OVH if Cloudflare limits the download) and ipwho.is (or ipapi.co).
+- **Test speed**: a button opens a screen with a live chart that measures ping, download and upload (with the peak) and tells you which city and provider your internet comes from. Only you see it: it is not saved. It uses data and only then connects to speed.cloudflare.com (or to CacheFly or OVH if Cloudflare limits the download) and ipwho.is (or ipapi.co).
 - **Data usage and monthly limit**: Pulso counts what you use per day and per month (while it is open). If you pick a cap in Settings → Monthly data limit (500 MB to 1 TB), it warns you at 80 % and 100 %.
 - **Traffic light on every alert**: each alert carries a mark and a color: ● OK, ▲ warning or possible failure, ■ failure, ○ info. It shows in Errors, Session, Network, USB, Performance and hardware, with good contrast in light and dark themes.
 - **Settings → Alerts…**: choose what Pulso alerts you about (per tab) and from which level: everything, warnings and failures, or failures only. What you turn off is not recorded or counted. Everything is on by default.
@@ -20,8 +20,8 @@ Everything that changed in each version of **Pulso**. The newest is on top. (Spa
 - **Errors**: repeated alerts say "x N in the last hour" and there is an **Open minidumps** button after a blue screen.
 
 ### Changes
-- **Fairer focus alert**: it only warns if you were playing and another window came to the front without Alt+Tab, the Windows key, a click or minimizing. If you open and use another program on purpose, it does not warn. When a **Brío** option helps (Game Bar, Widgets), it suggests it.
-- **More accurate Windows errors**: blue screens Windows could not save are reported, shutting down with the power button or during sleep is no longer blamed on the power supply, corrected hardware errors are not mixed with fatal ones, more blue screen codes are explained and the texts say "hint" when the cause is not proven.
+- **Fairer focus alert**: it only warns if you were playing and another window came to the front without Alt+Tab, the Windows key, a click or minimizing (nor within 8 seconds of using the Windows key, Start, the taskbar or Alt+Tab). If you open and use another program on purpose, it does not warn. When a **Brío** option helps (Game Bar, Widgets), it suggests it.
+- **More accurate Windows errors**: blue screens Windows could not save are reported, a shutdown without closing Windows stays at ▲ and says that if it was you (power supply switch, unplugging, power button) there is nothing to fix, because Windows cannot tell it apart from a power cut, corrected hardware errors are not mixed with fatal ones, more blue screen codes are explained and the texts say "hint" when the cause is not proven.
 - **Performance overlay**: the settings window has tabs (Games, Template, Show, Style & position) and opens fully even with screen zoom.
 - **BIOS**: shows version and date, without the maker's name.
 
