@@ -1,0 +1,157 @@
+{
+  "_nota": "Preguntas frecuentes de Pulso que muestra xuca.app: se editan acá y la web las toma de la rama main. \"general\" sale en https://xuca.app/preguntas-frecuentes/ y \"pagina\" en https://xuca.app/pulso/. Cada pregunta lleva texto en es y en. En las respuestas se puede usar <a>, <b>, <strong>, <i>, <em>, <code> y <br>; los enlaces tienen que empezar con https:// o con / (dentro de xuca.app).",
+  "general": [
+    {
+      "q": {
+        "es": "¿Anda en Windows 7 u 8.1?",
+        "en": "Does it work on Windows 7 or 8.1?"
+      },
+      "a": {
+        "es": "Recortada. En Windows 7 SP1 y 8.1 funcionan Red, USB, Errores y Rendimiento; no están las pestañas CPU, GPU, Memoria y Discos, el overlay de rendimiento ni la grabación de sesión. Necesita .NET Framework 4.8. Windows 8 sin el .1 no es compatible.",
+        "en": "Cut down. On Windows 7 SP1 and 8.1, Network, USB, Errors and Performance work; the CPU, GPU, Memory and Drives tabs, the performance overlay and session recording are not available. It needs .NET Framework 4.8. Windows 8 without the .1 is not supported."
+      }
+    },
+    {
+      "q": {
+        "es": "¿Por qué no veo la temperatura del procesador?",
+        "en": "Why can't I see the processor temperature?"
+      },
+      "a": {
+        "es": "Sin drivers, Pulso usa la temperatura que da Windows cuando es creíble (suele andar en notebooks; en muchas PCs de escritorio no hay un valor real). Para la temperatura real hace falta PawnIO, un driver gratis y firmado que es opcional: Pulso no lo instala. El botón <b>Cómo instalar PawnIO</b> de la pestaña CPU te abre <a href=\"https://pawnio.eu/\" target=\"_blank\" rel=\"noopener\">pawnio.eu</a> o te copia <code>winget install --id namazso.PawnIO -e</code>. Sin él se ve todo lo demás.",
+        "en": "Without drivers, Pulso uses the temperature Windows gives when it is believable (it usually works on laptops; many desktops have no real value). For the real temperature you need PawnIO, a free, signed driver that is optional: Pulso does not install it. The <b>How to install PawnIO</b> button in the CPU tab opens <a href=\"https://pawnio.eu/\" target=\"_blank\" rel=\"noopener\">pawnio.eu</a> or copies <code>winget install --id namazso.PawnIO -e</code>. Without it you still see everything else."
+      }
+    },
+    {
+      "q": {
+        "es": "¿El overlay puede traer problemas con los anti-cheat?",
+        "en": "Can the overlay cause anti-cheat problems?"
+      },
+      "a": {
+        "es": "El overlay no inyecta nada en el juego: los FPS salen de los eventos de Windows (ETW), igual que PresentMon, y se dibuja en una ventana aparte. No puedo hablar por la política de cada anti-cheat, pero el método es el mismo que usan las herramientas de medición estándar.",
+        "en": "The overlay injects nothing into the game: FPS come from Windows events (ETW), just like PresentMon, and it is drawn in a separate window. I cannot speak for every anti-cheat's policy, but the method is the same one standard measurement tools use."
+      }
+    },
+    {
+      "q": {
+        "es": "No veo el overlay en el juego",
+        "en": "I can't see the overlay in the game"
+      },
+      "a": {
+        "es": "El overlay se ve con el juego en pantalla completa sin bordes o en ventana, no en pantalla completa exclusiva. Revisá también que el juego esté en tu lista.",
+        "en": "The overlay shows with the game in borderless fullscreen or windowed mode, not in exclusive fullscreen. Also check that the game is on your list."
+      }
+    },
+    {
+      "q": {
+        "es": "¿La prueba de velocidad de Pulso gasta datos?",
+        "en": "Does Pulso's speed test use data?"
+      },
+      "a": {
+        "es": "Sí. El botón Probar velocidad (pestaña Red) mide ping, bajada y subida; recién ahí se conecta a speed.cloudflare.com (o a CacheFly u OVH si Cloudflare limita la bajada) e ipwho.is (o ipapi.co), y el resultado no se guarda. Para cuidar tu plan, en Ajustes → Límite de datos del mes podés poner un tope: Pulso cuenta tu consumo por día y por mes (mientras está abierto) y avisa al llegar al 80 % y al 100 %.",
+        "en": "Yes. The Test speed button (Network tab) measures ping, download and upload; only then does it connect to speed.cloudflare.com (or CacheFly or OVH if Cloudflare limits the download) and ipwho.is (or ipapi.co), and the result is not saved. To look after your plan, you can set a cap in Settings → Monthly data limit: Pulso counts your usage per day and per month (while it is open) and warns you at 80% and 100%."
+      }
+    },
+    {
+      "q": {
+        "es": "¿Cómo la desinstalo?",
+        "en": "How do I uninstall it?"
+      },
+      "a": {
+        "es": "No se instala: destildá <b>Iniciar con Windows</b> (borra la tarea programada), cerrala con clic derecho en el ícono &gt; Salir y borrá el <code>.exe</code>. Si querés, borrá también <code>Documentos\\Pulso</code> con sus registros. PawnIO, si lo instalaste, se desinstala aparte.",
+        "en": "It does not install: untick <b>Start with Windows</b> (removes the scheduled task), close it with right-click on the icon &gt; Exit and delete the <code>.exe</code>. If you want, also delete <code>Documents\\Pulso</code> with its logs. PawnIO, if you installed it, is uninstalled separately."
+      }
+    },
+    {
+      "q": {
+        "es": "¿Pulso funciona en Windows 10?",
+        "en": "Does Pulso work on Windows 10?"
+      },
+      "a": {
+        "es": "Sí, en Windows 10 y 11 (Windows 7 SP1 y 8.1 en versión recortada). Usa .NET Framework 4.7.2 o más nuevo, que ya viene con Windows 10 (1803 en adelante).",
+        "en": "Yes, on Windows 10 and 11 (a reduced version on Windows 7 SP1 and 8.1). It uses .NET Framework 4.7.2 or newer, which already ships with Windows 10 (1803 onwards)."
+      }
+    },
+    {
+      "q": {
+        "es": "¿Cómo mido los FPS y veo la temperatura en pantalla mientras juego?",
+        "en": "How do I measure FPS and see temperature on screen while gaming?"
+      },
+      "a": {
+        "es": "Con el overlay de Pulso: muestra FPS, 1 % y 0.1 % low, frametime, temperaturas y uso encima del juego, con una plantilla de texto personalizable. Más en <a href=\"/guias/medir-fps-benchmark/\">cómo medir FPS y hacer un benchmark</a>.",
+        "en": "With Pulso's overlay: it shows FPS, 1 % and 0.1 % low, frametime, temperatures and usage on top of the game, with a customizable text template. More in <a href=\"/guias/medir-fps-benchmark/\">how to measure FPS and run a useful benchmark</a>."
+      }
+    }
+  ],
+  "pagina": [
+    {
+      "q": {
+        "es": "¿Pulso funciona en Windows 10?",
+        "en": "Does Pulso work on Windows 10?"
+      },
+      "a": {
+        "es": "Sí, en Windows 10 y 11. Usa .NET Framework 4.7.2 o más nuevo, que ya viene con Windows 10 (1803 en adelante) y 11. En Windows 7 SP1 y 8.1 anda recortada: no están las pestañas CPU, GPU, Memoria y Discos, el overlay de rendimiento ni la grabación de sesión.",
+        "en": "Yes, on Windows 10 and 11. It uses .NET Framework 4.7.2 or newer, which already ships with Windows 10 (1803 onwards) and 11. On Windows 7 SP1 and 8.1 it runs in a reduced form: no CPU, GPU, Memory and Disks tabs, no performance overlay and no session recording."
+      }
+    },
+    {
+      "q": {
+        "es": "¿Cómo mido los FPS de un juego con Pulso?",
+        "en": "How do I measure a game's FPS with Pulso?"
+      },
+      "a": {
+        "es": "Con el juego en tu lista de Pulso, el overlay muestra FPS, promedio, 1 % y 0.1 % low y frametime encima del juego. Los FPS salen de los eventos de Windows (ETW), como PresentMon. Para una prueba repetible seguí la guía <a href=\"/guias/medir-fps-benchmark/\">cómo medir FPS y hacer un benchmark</a>.",
+        "en": "With the game on your Pulso list, the overlay shows FPS, average, 1 % and 0.1 % low and frametime on top of the game. FPS come from Windows events (ETW), like PresentMon. For a repeatable test follow the guide on <a href=\"/guias/medir-fps-benchmark/\">how to measure FPS and run a useful benchmark</a>."
+      }
+    },
+    {
+      "q": {
+        "es": "¿Cómo veo la temperatura de la CPU y la GPU?",
+        "en": "How do I see my CPU and GPU temperature?"
+      },
+      "a": {
+        "es": "En las pestañas CPU y GPU de Pulso ves temperatura, uso, velocidad y consumo (en la GPU también hot spot y memoria). Avisa cuando algo se calienta desde 90 °C. Para la temperatura real del procesador en muchas PCs de escritorio hace falta PawnIO, un driver gratis y opcional que Pulso no instala. Guía: <a href=\"/guias/temperaturas-throttling/\">temperaturas de CPU y GPU y throttling</a>.",
+        "en": "In Pulso's CPU and GPU tabs you see temperature, usage, speed and power (for the GPU also hot spot and memory). It warns when something heats up from 90 °C. For the real CPU temperature on many desktop PCs you need PawnIO, a free optional driver that Pulso does not install. Guide: <a href=\"/guias/temperaturas-throttling/\">CPU and GPU temperatures and throttling</a>."
+      }
+    },
+    {
+      "q": {
+        "es": "¿Cómo bajo el ping o averiguo por qué tengo lag en los juegos?",
+        "en": "How do I lower my ping or find out why I lag in games?"
+      },
+      "a": {
+        "es": "Pulso no baja el ping por arte de magia: te dice qué lo causa. En la pestaña Red ves ping, jitter y paquetes perdidos en vivo, y cuando se corta internet hace ping al router y a servidores públicos para decirte si fue la placa de red, el router o tu proveedor. Después seguí la guía de <a href=\"/guias/lag-cortes-internet-juegos/\">lag y cortes de internet en juegos</a>.",
+        "en": "Pulso does not lower your ping by magic: it tells you what causes it. In the Network tab you see live ping, jitter and lost packets, and when internet drops it pings the router and public servers to tell you whether it was the network card, the router or your provider. Then follow the guide on <a href=\"/guias/lag-cortes-internet-juegos/\">lag and internet drops in games</a>."
+      }
+    },
+    {
+      "q": {
+        "es": "¿La prueba de velocidad de Pulso gasta datos? ¿Se guarda?",
+        "en": "Does Pulso's speed test use data? Is it saved?"
+      },
+      "a": {
+        "es": "Sí, gasta datos. El botón Probar velocidad (pestaña Red) mide ping, bajada y subida, y te muestra desde qué ciudad y proveedor sale tu internet. Recién ahí se conecta a speed.cloudflare.com (o a CacheFly u OVH si Cloudflare limita la bajada) e ipwho.is (o ipapi.co). El resultado solo lo ves vos y no se guarda. Si elegís un tope mensual en Ajustes, Pulso cuenta lo que usás por día y por mes (mientras está abierto) y avisa al llegar al 80 % y al 100 %.",
+        "en": "Yes, it uses data. The Test speed button (Network tab) measures ping, download and upload, and shows which city and provider your internet comes from. Only then does it connect to speed.cloudflare.com (or CacheFly or OVH if Cloudflare limits the download) and ipwho.is (or ipapi.co). The result is only shown to you and is not saved. If you set a monthly cap in Settings, Pulso counts what you use per day and per month (while it is open) and warns you at 80% and 100%."
+      }
+    },
+    {
+      "q": {
+        "es": "¿Pulso es seguro? ¿Manda datos?",
+        "en": "Is Pulso safe? Does it send data?"
+      },
+      "a": {
+        "es": "El código está en GitHub y tus datos (registros, historial y ajustes) quedan en archivos de texto en Documentos\\Pulso. No manda tus datos a ningún servidor: solo salen a internet los pings, la consulta de versión a GitHub, las descargas que vos pedís y, solo si tocás Probar velocidad, la prueba y la consulta de ciudad y proveedor. Pide permisos de administrador para leer los sensores reales. Como el .exe no está firmado, SmartScreen puede mostrar un cartel: tocá <b>Más información</b> y <b>Ejecutar de todas formas</b>.",
+        "en": "The code is on GitHub and your data (logs, history and settings) stays in text files in Documents\\Pulso. It does not send your data to any server: only pings, the version check on GitHub, downloads you ask for and, only when you click Test speed, the speed test and the city and provider lookup go out to the internet. It asks for administrator permissions to read the real sensors. Since the .exe is not signed, SmartScreen may show a warning: click <b>More info</b> and <b>Run anyway</b>."
+      }
+    },
+    {
+      "q": {
+        "es": "¿El overlay de Pulso trae problemas con los anti-cheat?",
+        "en": "Can Pulso's overlay cause problems with anti-cheat?"
+      },
+      "a": {
+        "es": "El overlay no inyecta nada en el juego: los FPS salen de los eventos de Windows (ETW), igual que PresentMon, y se dibuja en una ventana aparte. No puedo hablar por la política de cada anti-cheat, pero el método es el mismo que usan las herramientas de medición estándar.",
+        "en": "The overlay injects nothing into the game: FPS come from Windows events (ETW), just like PresentMon, and it is drawn in a separate window. I cannot speak for each anti-cheat's policy, but the method is the same one standard measuring tools use."
+      }
+    }
+  ]
+}
