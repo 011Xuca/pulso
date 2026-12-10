@@ -2,6 +2,14 @@
 
 Everything that changed in each version of **Pulso**. The newest is on top. (Spanish version: [CHANGELOG.es.md](CHANGELOG.es.md).)
 
+## v1.0.7
+
+### New
+- **Quick tray panel**: right-click the Pulso icon (also from the **^** hidden icons arrow) to see your devices' battery, used and free RAM, and live download and upload with a chart of the last minute. At the bottom: **Open Pulso**, **Update** (when there is a new version) and **Exit**.
+- **Device battery**: Bluetooth (mice, keyboards, headsets; the same Windows shows), Xbox controllers, PS4 and PS5 controllers (always over a cable; over Bluetooth with **Settings → PlayStation controller battery**, which warns that some games without Steam may stop seeing it until you turn it off and on), the laptop and USB devices that report it the standard way. 2.4 GHz receivers with their own protocol (Logitech, Razer and many others) don't share it with Windows, and the panel says so.
+- **Opens without administrator**: Pulso no longer requires elevation to open. Network, USB, Errors and the tray panel work the same; the tabs that need it (CPU, GPU, Memory, Drives, Performance and Session) say so at the top with a **Restart as administrator** button, and changing the DNS asks first.
+- **Settings → Always open as administrator**: on in the GitHub version (as before: it asks on launch, and if you say no it opens anyway without rights) and off in the Microsoft Store version.
+
 ## v1.0.6
 
 ### Fixes

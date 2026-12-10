@@ -17,6 +17,8 @@ namespace Xuca
 {
     public class MonitorRend : Modulo
     {
+        internal override string SinAdmin() { return Pulso.Win10 ? T("Pulso está abierto sin permisos de administrador: Windows no le deja medir los FPS, así que el overlay de rendimiento, los bajones y las grabaciones de sesión no andan.", "Pulso is open without administrator rights: Windows doesn't let it measure FPS, so the performance overlay, drops and session recordings don't work.") : null; }
+
         public MonitorRend()
         {
             Clave = "rend"; PestEs = "Rendimiento"; PestEn = "Performance"; TipEs = "Rend"; TipEn = "Perf";

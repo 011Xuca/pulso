@@ -196,7 +196,7 @@ namespace Xuca
         }
 
         // Bytes que entraron y salieron por las placas fisicas
-        static void Trafico(out long rx, out long tx)
+        internal static void Trafico(out long rx, out long tx)
         {
             rx = 0; tx = 0;
             foreach (NetworkInterface n in NetworkInterface.GetAllNetworkInterfaces())
@@ -386,11 +386,11 @@ namespace Xuca
         }
 
         // ---------- Datos de la conexion (placa, IP, DNS, WiFi) ----------
-        class Enlace { public string Tipo, Desc, Ip, Gw, Dns; public long Vel, Malos, Total; }
-        class Wifi { public int Senal, Canal, Phy; public long RxKbps; }
+        internal class Enlace { public string Tipo, Desc, Ip, Gw, Dns; public long Vel, Malos, Total; }
+        internal class Wifi { public int Senal, Canal, Phy; public long RxKbps; }
 
         // La placa fisica que esta usando la PC: la que esta conectada y tiene puerta de enlace
-        static Enlace LeerEnlace()
+        internal static Enlace LeerEnlace()
         {
             Enlace e = null;
             foreach (NetworkInterface n in NetworkInterface.GetAllNetworkInterfaces())
@@ -435,7 +435,7 @@ namespace Xuca
 
         // Lee la conexion WiFi actual: senal 0-100, velocidad de enlace, tipo (Wi-Fi 5/6...) y canal. null si no hay WiFi conectado.
         // Las posiciones son las de WLAN_CONNECTION_ATTRIBUTES (lista: 8 bytes de cabecera + 532 por placa).
-        static Wifi LeerWifi()
+        internal static Wifi LeerWifi()
         {
             IntPtr h = IntPtr.Zero, lista = IntPtr.Zero;
             try
@@ -479,7 +479,7 @@ namespace Xuca
             return null;
         }
 
-        static string PhyTexto(int p)
+        internal static string PhyTexto(int p)
         {
             switch (p)
             {

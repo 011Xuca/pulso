@@ -17,7 +17,7 @@ Nothing to install: open it and go. It uses the .NET that Windows already ships 
 
 > The first time, Windows may show a blue warning (SmartScreen) because the `.exe` isn't signed. Click **More info** and then **Run anyway**.
 
-> **It asks for administrator rights on launch.** That's needed to read the real sensors (temperatures, watts, disks). If you say no to that prompt, the app doesn't open.
+> **Administrator rights, only when needed.** The real sensors (temperatures, watts, disks), FPS and changing the DNS need them. If you say no to the prompt, Pulso opens anyway: those tabs tell you and have a **Restart as administrator** button. In Settings you can turn off **Always open as administrator**.
 >
 > **With nothing installed besides Pulso** you get real data for: the graphics card (temperature, hot spot, memory, clocks, usage, VRAM, power and fans, using the NVIDIA or AMD driver DLLs you already have), NVMe disks (temperature, life left, data written and hours, read straight from the disk), the SMART status of hard drives (Healthy / Caution / Bad, with reallocated, pending and uncorrectable sectors and CRC errors; an HDD has no life % and none is made up), the processor (usage, real frequency and performance % according to Windows, package and per-core **power** if Windows exposes the `Energy Meter` counter, and a **hint** of throttling if under high load Windows limits it or the frequency drops), RAM, paging and battery (% and watts on laptops). What can't be read without a driver is stated plainly: **"CPU temperature: requires driver (PawnIO, optional)"**, and the same for voltage (and power, on machines without that counter).
 >
@@ -115,7 +115,7 @@ No hace falta instalar nada: lo abrís y listo. Usa el .NET que ya trae Windows 
 
 > La primera vez Windows puede mostrar un cartel azul (SmartScreen) porque el `.exe` no está firmado. Tocá **Más información** y después **Ejecutar de todas formas**.
 
-> **Pide permisos de administrador al abrir.** Es necesario para leer los sensores reales (temperaturas, vatios, discos). Si le decís que no a ese permiso, la app no abre.
+> **Permisos de administrador, solo cuando hacen falta.** Los necesitan los sensores reales (temperaturas, vatios, discos), los FPS y cambiar el DNS. Si le decís que no al permiso, Pulso abre igual: esas pestañas te avisan y tienen un botón **Reiniciar como administrador**. En Ajustes podés apagar **Abrir siempre como administrador**.
 >
 > **Sin instalar nada más que Pulso** se ven datos reales de: la placa de video (temperatura, hot spot, memoria, frecuencias, uso, VRAM, potencia y ventiladores, con las DLL del driver de NVIDIA o AMD que ya tenés), los discos NVMe (temperatura, vida útil, escrito y horas, pedidos directo al disco), el estado SMART de los discos rígidos (Sano / Atención / Mal, con sectores reasignados, pendientes, incorregibles y errores CRC; un HDD no tiene % de vida y no se inventa), el procesador (uso, frecuencia real y % de rendimiento según Windows, **potencia** del paquete y de cada núcleo si Windows expone el contador `Energy Meter`, y un **indicio** de throttling si con carga alta Windows lo limita o la frecuencia cae), la RAM, la paginación y la batería (% y vatios en notebooks). Lo que no se puede leer sin driver se dice tal cual: **"Temperatura de CPU: requiere driver (PawnIO, opcional)"**, y lo mismo para el voltaje (y la potencia, en los equipos sin ese contador).
 >

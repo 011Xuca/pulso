@@ -173,6 +173,9 @@ namespace Xuca
             }
         }
 
+        // Si la pestaña no puede leer sus datos sin administrador: por que (va en el cartel con "Reiniciar como administrador")
+        internal virtual string SinAdmin() { return null; }
+
         internal virtual string Texto()
         {
             StringBuilder sb = new StringBuilder();
@@ -281,7 +284,7 @@ namespace Xuca
     {
         public const string Nombre = "Pulso";
         // Al sacar una version nueva: cambiar esto y subir Pulso.exe a un Release de GitHub con el tag "v" + Version
-        public const string Version = "1.0.6";
+        public const string Version = "1.0.7";
 
         string Dir, Datos, CfgF, Exe;
         readonly List<Modulo> modulos = new List<Modulo>();
@@ -292,6 +295,7 @@ namespace Xuca
         Control Ui;
         NotifyIcon ni;
         ToolStripMenuItem miAbrir, miSalir;
+        ContextMenuStrip menuBandeja;
         Icon icono, iconoChico;
         Mutex mutex;
         EventWaitHandle evMostrar;
@@ -345,14 +349,15 @@ namespace Xuca
         public bool Iniciar(bool oculto, bool actualizado)
         {
             bool creado;
-            mutex = new Mutex(true, "Local\\Pulso", out creado);
-            evMostrar = new EventWaitHandle(false, EventResetMode.AutoReset, "Local\\Pulso_Mostrar");
-            // Recien actualizada: la version vieja todavia se esta cerrando, se espera a que suelte el mutex
-            if (!creado && actualizado)
+            mutex = CrearMutex("Local\\Pulso", out creado);
+            if (mutex == null) return false;   // hay una version vieja abierta con administrador: esta no la puede ni avisar
+            evMostrar = CrearEvento("Local\\Pulso_Mostrar");
+            // Recien actualizada o reiniciada como administrador: la otra todavia se esta cerrando, se espera a que suelte el mutex
+            if (!creado && (actualizado || EsperarMutex))
             {
                 try { creado = mutex.WaitOne(8000); } catch (AbandonedMutexException) { creado = true; }
             }
-            if (!creado) { evMostrar.Set(); return false; }
+            if (!creado) { if (evMostrar != null) evMostrar.Set(); return false; }
 
             Exe = Application.ExecutablePath;
             Dir = Path.GetDirectoryName(Exe);
@@ -369,6 +374,14 @@ namespace Xuca
             if (aj.TryGetValue("tema", out v) && (v == "sistema" || v == "claro" || v == "oscuro")) tema = v;
             float z;
             Avisos.Cargar(aj);   // antes de prender los modulos: el primer aviso ya respeta lo elegido
+            Baterias.SonyBt = aj.TryGetValue("sony_bt", out v) && v == "1";
+            // "Abrir siempre como administrador": se pide antes de armar nada. No al arrancar con Windows: la tarea ya lo abre
+            // con administrador si la cuenta lo tiene, y en una cuenta comun no se pide una contraseña en cada inicio.
+            if (!Admin && !oculto && !EsperarMutex && AdminSiempre(aj) && LanzarComoAdmin(false))
+            {
+                try { mutex.ReleaseMutex(); mutex.Close(); } catch { }
+                return false;
+            }
             if (aj.TryGetValue("zoom", out v) && float.TryParse(v, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out z)) zoom = Math.Max(7f, Math.Min(24f, z));
 
             Ui = new Control();
@@ -429,12 +442,22 @@ namespace Xuca
             menu.Items.Add(miAct);
             miSalir = new ToolStripMenuItem("", null, delegate { Salir(); });
             menu.Items.Add(miSalir);
-            ni.ContextMenuStrip = menu;
-            ni.MouseClick += delegate (object s, MouseEventArgs e) { if (e.Button == MouseButtons.Left) MostrarVentana(); };
+            // Clic derecho: el panel rapido (bateria de los perifericos, RAM y trafico) con Abrir / Actualizar / Salir abajo.
+            // El menu de siempre queda de respaldo si el panel no se pudiera abrir.
+            ni.MouseClick += delegate (object s, MouseEventArgs e)
+            {
+                if (e.Button == MouseButtons.Left) MostrarVentana();
+                else if (e.Button == MouseButtons.Right)
+                {
+                    try { MostrarPanel(); }
+                    catch (Exception ex) { GuardarCrash(ex); panel = null; menuBandeja.Show(Cursor.Position); }
+                }
+            };
+            menuBandeja = menu;
             ni.Visible = true;
 
             // Cuando se abre otra copia, esta muestra su ventana
-            ThreadPool.RegisterWaitForSingleObject(evMostrar, delegate { EnUi(MostrarVentana); }, null, -1, false);
+            if (evMostrar != null) ThreadPool.RegisterWaitForSingleObject(evMostrar, delegate { EnUi(MostrarVentana); }, null, -1, false);
 
             // Con el tema "Sistema", cada 5 s se fija si Windows cambio entre claro y oscuro (solo con la ventana abierta)
             timerTema = new System.Windows.Forms.Timer();
@@ -814,12 +837,34 @@ namespace Xuca
             tem.DropDownItems.Add(Opc(T("Oscuro", "Dark"), tema == "oscuro", delegate { tema = "oscuro"; GuardarAjuste("tema", tema); AplicarTema(); }));
             menuAj.Items.Add(idi);
             menuAj.Items.Add(tem);
+            menuAj.Items.Add(Opc(T("Batería del mando de PlayStation (Bluetooth)", "PlayStation controller battery (Bluetooth)"), Baterias.SonyBt, delegate
+            {
+                if (!Baterias.SonyBt && MessageBox.Show(fv,
+                        T("Por Bluetooth, los mandos de PS4 y PS5 solo mandan la batería después de pasarlos a su modo completo (lo mismo que hacen Steam y DS4Windows). Ese modo dura hasta que apagás el mando, y algunos juegos que no usan Steam pueden dejar de responderle: si pasa, apagalo y prendelo.\r\n\r\nPor cable no hace falta: la batería se ve siempre.\r\n\r\n¿Prender la lectura por Bluetooth?",
+                          "Over Bluetooth, PS4 and PS5 controllers only send their battery after being switched to their full mode (the same thing Steam and DS4Windows do). That mode lasts until you turn the controller off, and some games that don't use Steam may stop responding to it: if that happens, turn it off and on.\r\n\r\nOver a cable it isn't needed: the battery always shows.\r\n\r\nTurn on reading over Bluetooth?"),
+                        Nombre, MessageBoxButtons.YesNo, MessageBoxIcon.Information, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
+                Baterias.SonyBt = !Baterias.SonyBt;
+                GuardarAjuste("sony_bt", Baterias.SonyBt ? "1" : "0");
+                ActualizarTextos();
+            }));
+            bool siempreAdm = AdminSiempre(LeerAjustes());
+            menuAj.Items.Add(Opc(T("Abrir siempre como administrador", "Always open as administrator"), siempreAdm, delegate
+            {
+                GuardarAjuste("admin_siempre", siempreAdm ? "0" : "1");
+                ActualizarTextos();
+                if (!siempreAdm && !Admin) ReiniciarComoAdmin();
+            }));
             menuAj.Items.Add(Opc(T("Iniciar con Windows", "Start with Windows"), TareaExiste(), delegate
             {
                 bool quiere = !TareaExiste();
                 if (quiere) { try { TareaCrear(); } catch { } }
                 else { try { TareaBorrar(); } catch { } }
-                if (quiere && !TareaExiste()) MessageBox.Show(T("No se pudo activar el inicio con Windows:\n", "Could not enable start with Windows:\n") + UltimoError, Nombre);
+                if (quiere && !TareaExiste())
+                {
+                    // La tarea arranca a Pulso con administrador: sin el, Windows puede no dejar crearla
+                    if (!Admin) PedirAdmin(fv, T("No se pudo activar el inicio con Windows: hace falta abrir Pulso como administrador una vez para crearlo.", "Could not enable start with Windows: Pulso has to be opened as administrator once to set it up."));
+                    else MessageBox.Show(T("No se pudo activar el inicio con Windows:\n", "Could not enable start with Windows:\n") + UltimoError, Nombre);
+                }
             }));
             if (Win10)
             {
@@ -867,6 +912,7 @@ namespace Xuca
                 panelExtra.BackColor = fondo;
                 foreach (Control c in panelExtra.Controls) c.Invalidate();
             }
+            TemaCartelAdmin(osc, fondo, tarj, linea, texto, acento, encima);
             caja.BackColor = tarj; tb.BackColor = tarj;
             if (tb.ForeColor != texto) { tb.ForeColor = texto; Colorear(); }
             estado.BackColor = fondo; estado.ForeColor = gris;
@@ -913,6 +959,7 @@ namespace Xuca
                 bLimp.Text = T("Limpiar", "Clear");
                 bCopiar.Text = T("Copiar el último", "Copy the latest");
                 ActualizarPanelExtra();
+                ActualizarCartelAdmin();
                 LlenarTexto();
             }
             ActualizarEstado();
@@ -1109,6 +1156,8 @@ namespace Xuca
 
             fv.Controls.Add(medio);
             fv.Controls.Add(panelExtra);
+            CrearCartelAdmin(k);
+            fv.Controls.Add(cartelAdmin);
             fv.Controls.Add(estado);
             fv.Controls.Add(fila2);
             fv.Controls.Add(arriba);
@@ -1117,7 +1166,7 @@ namespace Xuca
             // Minimizar o cerrar con la X la manda a la bandeja: la ventana se destruye y se libera la memoria
             fv.KeyPreview = true;
             fv.KeyDown += TeclaZoom;
-            fv.Resize += delegate { if (fv != null && fv.WindowState == FormWindowState.Minimized) CerrarVentana(); };
+            fv.Resize += delegate { if (fv != null && fv.WindowState == FormWindowState.Minimized) CerrarVentana(); else ActualizarCartelAdmin(); };
             fv.FormClosing += delegate (object s, FormClosingEventArgs e)
             {
                 if (!salir && e.CloseReason == CloseReason.UserClosing) { e.Cancel = true; CerrarVentana(); }
@@ -1135,7 +1184,7 @@ namespace Xuca
             Form f = fv;
             if (f == null) return;
             timerTema.Stop();
-            fv = null; tb = null; estado = null; panelExtra = null; panelExtraDe = null; chkActivo = null; botones.Clear(); pestanas.Clear();
+            fv = null; tb = null; estado = null; panelExtra = null; panelExtraDe = null; chkActivo = null; cartelAdmin = null; botones.Clear(); pestanas.Clear();
             f.Hide();
             Ui.BeginInvoke((MethodInvoker)delegate { f.Dispose(); Recortar(); });
         }
@@ -1231,6 +1280,7 @@ namespace Xuca
                 {
                     if (a.Equals("/inicio", StringComparison.OrdinalIgnoreCase)) oculto = true;
                     if (a.Equals("/actualizado", StringComparison.OrdinalIgnoreCase)) actualizado = true;
+                    if (a.Equals("/admin", StringComparison.OrdinalIgnoreCase)) EsperarMutex = true;
                 }
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);

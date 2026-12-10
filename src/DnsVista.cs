@@ -170,6 +170,7 @@ namespace Xuca
         {
             DnsCfg c = DnsRed.Leer(null);
             if (c == null || !c.Cambiable) return;
+            if (!app.PedirAdmin(this, T("Para cambiar el DNS, Pulso tiene que estar abierto como administrador (medirlo no lo necesita).", "To change the DNS, Pulso has to be open as administrator (measuring doesn't need it)."))) return;
             string q = antes + T("¿Cambiar el DNS de \"" + c.Placa + "\" a " + o.Nombre + " (" + string.Join(", ", o.V4) + ")?", "Change the DNS of \"" + c.Placa + "\" to " + o.Nombre + " (" + string.Join(", ", o.V4) + ")?")
                 + "\r\n\r\n" + T("Ahora: " + string.Join(", ", c.V4.ToArray()) + ". Podés volver atrás con \"Volver a como estaba\".", "Now: " + string.Join(", ", c.V4.ToArray()) + ". You can undo it with \"Restore previous\".")
                 + "\r\n" + T("Si usás VPN, o el DNS de tu trabajo o de un control parental, dejalo como está.", "If you use a VPN, or a work or parental-control DNS, leave it as it is.");
@@ -196,6 +197,7 @@ namespace Xuca
         {
             string[] g = (app.Ajuste("dns_antes") ?? "").Split('|');
             if (g.Length != 4) return;
+            if (!app.PedirAdmin(this, T("Para volver el DNS a como estaba, Pulso tiene que estar abierto como administrador.", "To restore the DNS, Pulso has to be open as administrator."))) return;
             DnsCfg c = DnsRed.Leer(g[0]);
             if (c == null) { Decir(T("La placa donde se cambió el DNS no está conectada ahora.", "The adapter where the DNS was changed is not connected now."), MessageBoxIcon.Warning); return; }
             string como = g[1] != "" ? g[1].Replace(",", ", ") : T("automático (el de tu router o proveedor)", "automatic (your router or ISP)");

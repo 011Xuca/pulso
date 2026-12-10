@@ -282,9 +282,8 @@ namespace Xuca
             // PawnIO es una mejora opcional: el cartel solo explica, el boton abre la guia (Pulso nunca baja ni ejecuta el instalador)
             bool sinTempReal = !L.CpuTemp.HasValue || L.CpuTempFuente == "ACPI";
             // Antes que ofrecer PawnIO, decir la verdad: sin administrador la libreria no lee el CPU, y con PawnIO instalado el problema no es que falte
-            if (cat == MonitorPC.CAT_CPU && !MonitorPC.EsAdmin && !L.CpuBajoNivel)
-                y = Cartel(g, x, y, w, Nivel.Amarillo, T("Pulso no está corriendo como administrador, por eso no puede leer la temperatura, los vatios ni el voltaje del procesador (sin esos permisos la librería de sensores devuelve ceros). Cerralo y abrilo con \"Ejecutar como administrador\".",
-                    "Pulso is not running as administrator, so it cannot read the CPU temperature, watts or voltage (without those permissions the sensor library returns zeros). Close it and open it with \"Run as administrator\"."), null, null);
+            // (sin administrador ya lo dice el cartel de arriba de la ventana, con el boton para reiniciar: aca no se repite)
+            if (cat == MonitorPC.CAT_CPU && !MonitorPC.EsAdmin && !L.CpuBajoNivel) { }
             else if (cat == MonitorPC.CAT_CPU && MonitorPC.PawnOk && MonitorPC.PawnSinDatos && !L.CpuBajoNivel)
                 y = Cartel(g, x, y, w, Nivel.Amarillo, T("PawnIO está instalado (v" + MonitorPC.PawnVer + ") pero no entregó datos del procesador: Pulso reintenta solo. Probá cerrar otros programas de sensores (HWiNFO, FanControl, etc.) o reiniciar la PC.",
                     "PawnIO is installed (v" + MonitorPC.PawnVer + ") but gave no CPU data: Pulso is retrying by itself. Try closing other sensor programs (HWiNFO, FanControl, etc.) or restarting the PC."), null, null);

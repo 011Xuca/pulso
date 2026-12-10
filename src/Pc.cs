@@ -1774,5 +1774,14 @@ namespace Xuca
         protected override void Empezar() { Pc.Recalcular(); }
         protected override void Terminar() { Pc.Recalcular(); }
         public override Control PanelExtra() { return new PcVista(Pc, this); }
+        internal override string SinAdmin()
+        {
+            switch (Cat)
+            {
+                case MonitorPC.CAT_CPU: return T("Pulso está abierto sin permisos de administrador: Windows no le deja leer la temperatura, los vatios ni los ventiladores reales, así que acá van a faltar datos.", "Pulso is open without administrator rights: Windows doesn't let it read the real temperature, watts or fans, so data will be missing here.");
+                case MonitorPC.CAT_DISCOS: return T("Pulso está abierto sin permisos de administrador: Windows no le deja leer la salud (SMART) ni la temperatura de los discos.", "Pulso is open without administrator rights: Windows doesn't let it read the drives' health (SMART) or temperature.");
+            }
+            return T("Pulso está abierto sin permisos de administrador: Windows no le deja leer algunos sensores, así que acá pueden faltar datos.", "Pulso is open without administrator rights: Windows doesn't let it read some sensors, so data may be missing here.");
+        }
     }
 }

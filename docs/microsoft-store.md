@@ -21,7 +21,7 @@ Textos listos para pegar en Partner Center, y los pasos que quedan. La parte té
 - **Política de privacidad (URL):** el enlace del paso 3.
 - **Sitio web:** `https://xuca.app/pulso`
 - **Soporte:** `https://github.com/011Xuca/pulso/issues`
-- **Requisitos de sistema:** Windows 10 2004 o posterior, 64 bits. Permisos de administrador.
+- **Requisitos de sistema:** Windows 10 2004 o posterior, 64 bits. Algunas funciones piden permisos de administrador (Pulso los pide solo cuando hacen falta).
 
 ## Clasificación por edades (cuestionario IARC)
 Es una herramienta: sin violencia, sin contenido sexual, sin lenguaje fuerte, sin compras, sin juegos de azar, sin chat ni contenido de usuarios, sin ubicación, sin recopilación de datos personales. Sí accede a internet (pings), y eso no afecta la clasificación. Debería salir apta para todo público; contestá lo que sea verdad si algo cambia.
@@ -46,7 +46,7 @@ Pulso Monitor vigila tu PC desde la bandeja del sistema (al lado del reloj) y, c
 
 Gratis, sin anuncios, sin cuenta y sin telemetría: tus registros se guardan en tu PC.
 
-Importante: Pulso pide permisos de administrador al abrir, porque los necesita para leer los sensores reales. La temperatura y los vatios reales del procesador pueden requerir PawnIO, un driver gratuito y opcional que Pulso no instala. Funciona en Windows 10 (versión 2004 o posterior) y Windows 11.
+Importante: Pulso abre sin permisos de administrador. Las temperaturas, los vatios, la salud de los discos, los FPS y el cambio de DNS los necesitan: esas pestañas lo avisan y tienen un botón para reiniciar Pulso como administrador. La temperatura y los vatios reales del procesador pueden requerir PawnIO, un driver gratuito y opcional que Pulso no instala. Funciona en Windows 10 (versión 2004 o posterior) y Windows 11.
 ```
 
 **Características (una por línea):**
@@ -64,7 +64,7 @@ Importante: Pulso pide permisos de administrador al abrir, porque los necesita p
 
 **Palabras de búsqueda (máx. 7, 30 caracteres cada una):** monitor de pc, overlay fps, temperatura cpu, ping, latencia, errores de windows, hardware
 
-**Novedades de esta versión (1.0.6):** Arreglamos un texto que se cortaba en los ajustes del overlay de rendimiento (la opción para capturarlo con OBS).
+**Novedades de esta versión (1.0.7):** Clic derecho en el ícono de la bandeja: batería de tus dispositivos, RAM y tráfico en vivo. Y Pulso ya abre sin permisos de administrador: los pide solo en las pestañas que los necesitan, con un botón.
 
 ## Ficha en inglés (English)
 
@@ -86,7 +86,7 @@ Pulso Monitor watches your PC from the system tray (next to the clock) and, when
 
 Free, no ads, no account and no telemetry: your logs are saved on your PC.
 
-Important: Pulso asks for administrator rights on startup, because it needs them to read the real sensors. The real CPU temperature and watts may require PawnIO, a free, optional driver that Pulso does not install. It works on Windows 10 (version 2004 or later) and Windows 11.
+Important: Pulso opens without administrator rights. Temperatures, watts, drive health, FPS and changing the DNS need them: those tabs say so and have a button to restart Pulso as administrator. The real CPU temperature and watts may require PawnIO, a free, optional driver that Pulso does not install. It works on Windows 10 (version 2004 or later) and Windows 11.
 ```
 
 **Features (one per line):**
@@ -104,21 +104,39 @@ Important: Pulso asks for administrator rights on startup, because it needs them
 
 **Search terms (max 7, 30 characters each):** fps overlay, cpu temperature, hardware monitor, bluescreen, game performance, ping test, pc health
 
-**What's new in this version (1.0.6):** Fixed a text that was cut off in the performance overlay settings (the option to capture it with OBS).
+**What's new in this version (1.0.7):** Right-click the tray icon: your devices' battery, RAM and live traffic. And Pulso now opens without administrator rights: it asks only in the tabs that need them, with a button.
 
 ## Notes for certification (en inglés, máx. 2000 caracteres; pegar tal cual)
 ```
-Pulso Monitor is a free PC monitoring tool that lives in the notification area. To test: install, accept the UAC prompt, click the tray icon to open the window. Tabs: Network, USB, Performance, Errors, CPU, GPU, Memory, Disks, Session. The Settings button holds Alerts, Tabs, Language, Theme and the optional "Start with Windows" (it creates a scheduled task only if enabled).
+Pulso Monitor is a free PC monitoring tool that lives in the notification area. To test: install and click the tray icon to open the window (no UAC prompt at launch); right-click it for the quick panel. Tabs: Network, USB, Performance, Errors, CPU, GPU, Memory, Disks, Session. The Settings button holds Alerts, Tabs, Language, Theme and the optional "Start with Windows" (it creates a scheduled task only if enabled).
 
 Restricted capabilities:
 - runFullTrust: the app is a desktop (.NET Framework 4.8 WinForms) application.
-- allowElevation: the executable requests administrator rights (requireAdministrator) because reading the real hardware sensors (CPU/GPU/disk temperatures, power, drive SMART data through WMI, performance counters) requires them. The only system setting the app can change is the DNS server (see Network). Without elevation it does not start.
+- allowElevation: the app runs as a standard user (asInvoker). It relaunches elevated (standard UAC prompt) only when the user clicks "Restart as administrator" in the hardware, Performance or Session tabs, or confirms a DNS change: hardware sensors, drive SMART, FPS (ETW) and netsh need it. See the restricted capability justification.
 
-The app does not install or bundle any kernel driver. The sensor library can use PawnIO (a free, signed, open source third-party driver) if the user installed it on their own; the app only shows a link/winget command and never downloads or installs it.
+The app does not install or bundle any kernel driver. The sensor library can use PawnIO (a free, signed, open source driver) if the user installed it; the app only shows a link and never downloads or installs it.
 
-Network: ICMP pings to 1.1.1.1, 8.8.8.8 and the user's default gateway to measure latency. The self-update code is disabled when the app runs packaged (the Store updates it). The only other traffic is the optional "Test speed" button, which only on click downloads and uploads test data from speed.cloudflare.com (or public test files from cachefly.cachefly.net / proof.ovh.net if it limits the download) and queries ipwho.is (or ipapi.co) for the user's city and provider; nothing is saved. The "DNS" window times queries to public DNS servers and changes the adapter's DNS (netsh) only after the user confirms; it can be restored there. Data stays local in Documents\Pulso. Privacy policy: https://github.com/011Xuca/pulso/blob/main/PRIVACY.md
+Network: ICMP pings to 1.1.1.1, 8.8.8.8 and the user's default gateway to measure latency. The self-update code is disabled when the app runs packaged (the Store updates it). The only other traffic is the optional "Test speed" button, which only on click downloads and uploads test data from speed.cloudflare.com (or public test files from cachefly.cachefly.net / proof.ovh.net) and queries ipwho.is (or ipapi.co) for the user's city and provider; nothing is saved. The "DNS" window times queries to public DNS servers and changes the adapter's DNS (netsh) only after the user confirms; it can be restored there. Data stays local in Documents\Pulso. Privacy policy: https://github.com/011Xuca/pulso/blob/main/PRIVACY.md
 
 Donations: a button opens the developer's Ko-fi page in the browser for voluntary support. It sells nothing and unlocks no features; there are no in-app purchases.
+```
+
+## Reconsideración de allowElevation (rechazo del 10/12/2026)
+El primer envío (1.0.6) falló por la política **10.6.3 Capabilities**: Microsoft negó `allowElevation`. Para pedir que lo reconsideren hay que mandar información **nueva o ampliada**: por qué hace falta, qué alternativas se probaron, cómo se limita al mínimo, qué salvaguardas hay y una declaración de que solo se usa para eso.
+
+Lo nuevo de verdad es la 1.0.7: Pulso abre **sin administrador** y lo pide solo cuando hace falta (botón **Reiniciar como administrador** en las pestañas que lo necesitan). Se reenvía con el paquete 1.0.7. El texto va en el campo de justificación de la capacidad restringida (Submission options → Restricted capabilities). Máx. 2000 caracteres; pegar tal cual:
+```
+WHY: Pulso is a hardware/game diagnostics tool. Some features read data Windows only exposes to administrators: CPU/motherboard sensors (MSR, SMBus, Super I/O via LibreHardwareMonitor), drive SMART/NVMe health (DeviceIoControl on \.\PhysicalDriveN) and FPS/frametime (a real-time ETW session on the DXGI and D3D9 providers; StartTrace needs admin). Changing the DNS (netsh) also needs it.
+
+NEW SINCE THE LAST SUBMISSION (v1.0.7): the app now runs as a standard user (asInvoker) and only asks for elevation when the user wants a feature that needs it. Network, USB, Windows errors and the tray panel work without it. The tabs that need it show why, with a "Restart as administrator" button; DNS asks before changing. In the Store version it never elevates on its own: only after a click, or if the user turns on "Always open as administrator" or "Start with Windows" (both off by default).
+
+ALTERNATIVES: 1) Standard user only: the hardware tabs and FPS overlay are empty, and they are the core of the app. 2) A SYSTEM service: needs other restricted capabilities and keeps privileged code running all the time; elevating the app on demand is a smaller surface. 3) Performance Log Users group: needs admin plus a sign-out and covers only ETW.
+
+LEAST PRIVILEGE: elevation is always the standard UAC prompt after a user click, never silent. No service, no kernel driver bundled or installed, no listening sockets, no code download (self-update is off when packaged). DNS values are validated as IP addresses, with one-click restore. HKLM is read-only. "Start with Windows" is off by default and creates one scheduled task, Pulso_Inicio.
+
+SAFEGUARDS: no remote input, no telemetry, public source (github.com/011Xuca/pulso).
+
+ASSURANCE: elevation is used only for the purposes above; the app writes only to Documents\Pulso, the Pulso_Inicio task when enabled, and the DNS of the adapter the user confirms.
 ```
 
 ## Capturas de pantalla
