@@ -20,6 +20,8 @@ namespace Xuca
     {
         static readonly int[] Minutos = { 1, 5, 10, 15, 30 };
 
+        internal override string SinAdmin() { return Pulso.Win10 ? T("Pulso está abierto sin permisos de administrador: Windows no le deja medir los FPS, así que el overlay de rendimiento, los bajones y las grabaciones de sesión no andan.", "Pulso is open without administrator rights: Windows doesn't let it measure FPS, so the performance overlay, drops and session recordings don't work.") : null; }
+
         public MonitorSesion()
         {
             Clave = "sesion"; PestEs = "Sesión"; PestEn = "Session"; TipEs = "Ses"; TipEn = "Ses";

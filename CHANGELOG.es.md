@@ -2,6 +2,14 @@
 
 Todo lo que cambió en cada versión de **Pulso**. La más nueva va arriba.
 
+## v1.0.7
+
+### Nuevo
+- **Panel rápido en la bandeja**: clic derecho en el ícono de Pulso (también desde la flechita **^** de los íconos ocultos) y ves la batería de tus dispositivos, la RAM usada y libre, y la bajada y subida en vivo con un gráfico del último minuto. Abajo están **Abrir Pulso**, **Actualizar** (si hay versión nueva) y **Salir**.
+- **Batería de los dispositivos**: Bluetooth (mouse, teclados, auriculares; la misma que muestra Windows), mandos de Xbox, mandos de PS4 y PS5 (por cable siempre; por Bluetooth, con **Ajustes → Batería del mando de PlayStation**, que avisa que algunos juegos sin Steam pueden dejar de verlo hasta apagarlo y prenderlo), la notebook y los aparatos USB que la informan de forma estándar. Los receptores 2.4 GHz con protocolo propio (Logitech, Razer y muchos otros) no se la pasan a Windows, y el panel lo aclara.
+- **Abre sin administrador**: Pulso ya no exige permisos para abrir. Red, USB, Errores y el panel de la bandeja andan igual; las pestañas que los necesitan (CPU, GPU, Memoria, Discos, Rendimiento y Sesión) lo avisan arriba con un botón **Reiniciar como administrador**, y cambiar el DNS lo pide antes.
+- **Ajustes → Abrir siempre como administrador**: viene prendido en la versión de GitHub (como hasta ahora: pide permiso al abrir, y si decís que no, abre igual sin permisos) y apagado en la de la Microsoft Store.
+
 ## v1.0.6
 
 ### Arreglos
