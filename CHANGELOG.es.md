@@ -5,6 +5,7 @@ Todo lo que cambió en cada versión de **Pulso**. La más nueva va arriba.
 ## v1.0.8
 
 ### Cambios
+- **DNS**: la ventana **DNS** ahora también lista **El de tu router o proveedor** (el automático que te da el router), medido como los demás. Si tenías uno fijo, tocá **Usar** para volver a ese; **Volver a como estaba** sigue andando. Pulso nunca lo recomienda solo.
 - **DNS**: Pulso ya no ofrece **Quad9** ni **AdGuard**. Quedan Cloudflare, Google y OpenDNS, además del que ya tengas. Si estás usando uno de los que se fueron, Pulso no te lo cambia: para pasarte a otro, tocá **Usar** en la ventana **DNS** de la pestaña Red.
 
 ### Arreglos

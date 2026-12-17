@@ -18,6 +18,7 @@ namespace Xuca
         public string Nombre;
         public string[] V4, V6 = new string[0];
         public bool Propio;                     // el que ya tenias y no esta en la lista
+        public bool Auto;                       // el automatico: el que da el router o el proveedor (DHCP)
         public volatile int Ms = -1;            // mediana en ms, -1 = no contesta
         public volatile bool Listo;
     }
@@ -29,6 +30,7 @@ namespace Xuca
         public bool Cambiable;
         public List<string> V4 = new List<string>(), V6 = new List<string>();   // los que se usan ahora
         public string Fijo4 = "", Fijo6 = "";                                  // puestos a mano (vacio = automatico)
+        public string Dhcp4 = "";                                              // los que da el router o el proveedor, aunque haya uno a mano
     }
 
     internal static class DnsRed
@@ -81,6 +83,7 @@ namespace Xuca
                         else if (!a.IsIPv6SiteLocal) c.V6.Add(a.ToString());   // los fec0:: son relleno de Windows, no un DNS de verdad
                     }
                     c.Fijo4 = Fijo("Tcpip", n.Id); c.Fijo6 = Fijo("Tcpip6", n.Id);
+                    c.Dhcp4 = Registro("Tcpip", n.Id, "EnableDHCP") == "1" ? Limpio(Registro("Tcpip", n.Id, "DhcpNameServer")) : "";
                     return c;
                 }
             }
@@ -88,12 +91,14 @@ namespace Xuca
             return null;
         }
 
-        static string Fijo(string pila, string id)
+        static string Fijo(string pila, string id) { return Limpio(Registro(pila, id, "NameServer")); }
+
+        static string Registro(string pila, string id, string valor)
         {
             try
             {
                 using (RegistryKey k = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\" + pila + @"\Parameters\Interfaces\" + id))
-                    return k == null ? "" : Limpio(Convert.ToString(k.GetValue("NameServer")));
+                    return k == null ? "" : Convert.ToString(k.GetValue(valor));
             }
             catch { return ""; }
         }
