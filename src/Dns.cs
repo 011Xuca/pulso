@@ -15,9 +15,9 @@ namespace Xuca
 {
     internal class DnsOpcion
     {
-        public string Nombre, NotaEs = "", NotaEn = "";
+        public string Nombre;
         public string[] V4, V6 = new string[0];
-        public bool Filtra, Propio;             // Filtra = bloquea cosas (no se recomienda solo); Propio = el que ya tenias y no esta en la lista
+        public bool Propio;                     // el que ya tenias y no esta en la lista
         public volatile int Ms = -1;            // mediana en ms, -1 = no contesta
         public volatile bool Listo;
     }
@@ -38,18 +38,16 @@ namespace Xuca
         public static List<DnsOpcion> Publicos()
         {
             List<DnsOpcion> l = new List<DnsOpcion>();
-            l.Add(Nueva("Cloudflare", "1.1.1.1", "1.0.0.1", "2606:4700:4700::1111", "2606:4700:4700::1001", false, "", ""));
-            l.Add(Nueva("Google", "8.8.8.8", "8.8.4.4", "2001:4860:4860::8888", "2001:4860:4860::8844", false, "", ""));
-            l.Add(Nueva("OpenDNS", "208.67.222.222", "208.67.220.220", "2620:119:35::35", "2620:119:53::53", false, "", ""));
-            l.Add(Nueva("Quad9", "9.9.9.9", "149.112.112.112", "2620:fe::fe", "2620:fe::9", true, "bloquea sitios maliciosos", "blocks malicious sites"));
-            l.Add(Nueva("AdGuard", "94.140.14.14", "94.140.15.15", "2a10:50c0::ad1:ff", "2a10:50c0::ad2:ff", true, "bloquea publicidad", "blocks ads"));
+            l.Add(Nueva("Cloudflare", "1.1.1.1", "1.0.0.1", "2606:4700:4700::1111", "2606:4700:4700::1001"));
+            l.Add(Nueva("Google", "8.8.8.8", "8.8.4.4", "2001:4860:4860::8888", "2001:4860:4860::8844"));
+            l.Add(Nueva("OpenDNS", "208.67.222.222", "208.67.220.220", "2620:119:35::35", "2620:119:53::53"));
             return l;
         }
 
-        static DnsOpcion Nueva(string n, string a, string b, string c, string d, bool filtra, string es, string en)
+        static DnsOpcion Nueva(string n, string a, string b, string c, string d)
         {
             DnsOpcion o = new DnsOpcion();
-            o.Nombre = n; o.V4 = new string[] { a, b }; o.V6 = new string[] { c, d }; o.Filtra = filtra; o.NotaEs = es; o.NotaEn = en;
+            o.Nombre = n; o.V4 = new string[] { a, b }; o.V6 = new string[] { c, d };
             return o;
         }
 
