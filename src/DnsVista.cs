@@ -90,7 +90,7 @@ namespace Xuca
             if (cfg != null && cfg.V4.Count > 0 && Actual() == null)
             {
                 DnsOpcion mio = new DnsOpcion();
-                mio.Nombre = T("El que tenés (router o proveedor)", "Yours (router or ISP)"); mio.V4 = cfg.V4.ToArray(); mio.Propio = true;
+                mio.Nombre = cfg.Fijo4 != "" ? T("El que tenés (puesto a mano)", "Yours (set manually)") : T("El que tenés (router o proveedor)", "Yours (router or ISP)"); mio.V4 = cfg.V4.ToArray(); mio.Propio = true;
                 ops.Insert(0, mio);
             }
             foreach (DnsOpcion o in ops)
@@ -112,11 +112,11 @@ namespace Xuca
             return null;
         }
 
-        // El mas rapido de los que no filtran nada y no es el que ya usas
+        // El mas rapido que no es el que ya usas
         DnsOpcion Mejor()
         {
             DnsOpcion a = Actual(), m = null;
-            foreach (DnsOpcion o in ops) if (!o.Filtra && !o.Propio && o != a && o.Ms >= 0 && (m == null || o.Ms < m.Ms)) m = o;
+            foreach (DnsOpcion o in ops) if (!o.Propio && o != a && o.Ms >= 0 && (m == null || o.Ms < m.Ms)) m = o;
             if (m == null) return null;
             if (a != null && a.Ms >= 0 && a.Ms - m.Ms < MejoraMs) return null;
             return m;
@@ -225,7 +225,7 @@ namespace Xuca
 
             Caja(g, 16, 16, 468, 80, linea, 1f);
             using (Brush b = new SolidBrush(gris)) g.DrawString(T("DNS que estás usando", "DNS you are using") + (cfg != null ? "  ·  " + cfg.Placa : ""), fPeq, b, 30, 26);
-            string nom = cfg == null ? T("sin conexión", "no connection") : a != null && !a.Propio ? a.Nombre : T("El de tu router o proveedor", "Your router's or ISP's");
+            string nom = cfg == null ? T("sin conexión", "no connection") : a != null && !a.Propio ? a.Nombre : cfg.Fijo4 != "" ? T("Otro DNS", "Another DNS") : T("El de tu router o proveedor", "Your router's or ISP's");
             using (Brush b = new SolidBrush(texto)) g.DrawString(nom, fTitulo, b, 29, 42);
             if (cfg != null)
                 using (Brush b = new SolidBrush(gris)) g.DrawString(string.Join(", ", cfg.V4.ToArray()) + "  ·  " + (cfg.Fijo4 != "" ? T("puesto a mano", "set manually") : T("automático", "automatic")), fPeq, b, 30, 68);
@@ -237,8 +237,7 @@ namespace Xuca
                 float y = FilaY + i * FilaAlto;
                 Caja(g, 16, y, 468, FilaAlto - 6, o == mejor ? acento : linea, o == mejor ? 2f : 1f);
                 using (Brush b = new SolidBrush(texto)) g.DrawString(o.Nombre, fFila, b, 29, y + 6);
-                string nota = en ? o.NotaEn : o.NotaEs;
-                using (Brush b = new SolidBrush(gris)) g.DrawString(o.V4[0] + (nota != "" ? "  ·  " + nota : ""), fPeq, b, 30, y + 27);
+                using (Brush b = new SolidBrush(gris)) g.DrawString(o.V4[0], fPeq, b, 30, y + 27);
                 string ms = !o.Listo ? "···" : o.Ms < 0 ? T("no contesta", "no answer") : Texto(o.Ms);
                 using (Brush b = new SolidBrush(!o.Listo ? gris : o.Ms < 0 ? alerta : o == mejor ? acento : texto)) g.DrawString(ms, o.Listo && o.Ms < 0 ? fPeq : fMs, b, 396, o.Listo && o.Ms < 0 ? y + 16 : y + 8, Der);
                 if (o == a) using (Brush b = new SolidBrush(acento)) g.DrawString(T("en uso", "in use"), fPeq, b, 470, y + 16, Der);

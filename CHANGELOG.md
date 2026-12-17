@@ -2,6 +2,14 @@
 
 Everything that changed in each version of **Pulso**. The newest is on top. (Spanish version: [CHANGELOG.es.md](CHANGELOG.es.md).)
 
+## v1.0.8
+
+### Changes
+- **DNS**: Pulso no longer offers **Quad9** or **AdGuard**. Cloudflare, Google and OpenDNS remain, plus the one you already have. If you are using one of the removed ones, Pulso does not change it: to switch, click **Use** in the **DNS** window of the Network tab.
+
+### Fixes
+- In the **DNS** window, one set manually that is not in the list was shown as your router's or ISP's. It now says it was set manually.
+
 ## v1.0.7
 
 ### New
