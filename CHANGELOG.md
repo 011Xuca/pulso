@@ -5,6 +5,7 @@ Everything that changed in each version of **Pulso**. The newest is on top. (Spa
 ## v1.0.8
 
 ### Changes
+- **DNS**: the **DNS** window now also lists **Your router's or ISP's** (the automatic one your router hands out), timed like the others. If you had a fixed one, click **Use** to go back to it; **Restore previous** still works. Pulso never recommends it on its own.
 - **DNS**: Pulso no longer offers **Quad9** or **AdGuard**. Cloudflare, Google and OpenDNS remain, plus the one you already have. If you are using one of the removed ones, Pulso does not change it: to switch, click **Use** in the **DNS** window of the Network tab.
 
 ### Fixes

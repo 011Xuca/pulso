@@ -87,10 +87,18 @@ namespace Xuca
         {
             cfg = DnsRed.Leer(null);
             ops = DnsRed.Publicos();
+            // El automatico (el de tu router o proveedor): si ya lo usas, son los que tiene la placa; si no, los que le dio el router
+            string[] aut = (cfg == null ? "" : cfg.Fijo4 == "" ? string.Join(",", cfg.V4.ToArray()) : cfg.Dhcp4).Split(new char[] { ',' }, StringSplitOptions.RemoveEmptyEntries);
+            if (aut.Length > 0)
+            {
+                DnsOpcion r = new DnsOpcion();
+                r.Nombre = T("El de tu router o proveedor", "Your router's or ISP's"); r.V4 = aut; r.Auto = true;
+                ops.Insert(0, r);
+            }
             if (cfg != null && cfg.V4.Count > 0 && Actual() == null)
             {
                 DnsOpcion mio = new DnsOpcion();
-                mio.Nombre = cfg.Fijo4 != "" ? T("El que tenés (puesto a mano)", "Yours (set manually)") : T("El que tenés (router o proveedor)", "Yours (router or ISP)"); mio.V4 = cfg.V4.ToArray(); mio.Propio = true;
+                mio.Nombre = T("El que tenés (puesto a mano)", "Yours (set manually)"); mio.V4 = cfg.V4.ToArray(); mio.Propio = true;
                 ops.Insert(0, mio);
             }
             foreach (DnsOpcion o in ops)
@@ -108,15 +116,15 @@ namespace Xuca
         DnsOpcion Actual()
         {
             if (cfg == null || cfg.V4.Count == 0) return null;
-            foreach (DnsOpcion o in ops) if (Array.IndexOf(o.V4, cfg.V4[0]) >= 0) return o;
+            foreach (DnsOpcion o in ops) if (o.Auto ? cfg.Fijo4 == "" : Array.IndexOf(o.V4, cfg.V4[0]) >= 0) return o;
             return null;
         }
 
-        // El mas rapido que no es el que ya usas
+        // El mas rapido de la lista que no es el que ya usas (el automatico no se recomienda: se elige a mano)
         DnsOpcion Mejor()
         {
             DnsOpcion a = Actual(), m = null;
-            foreach (DnsOpcion o in ops) if (!o.Propio && o != a && o.Ms >= 0 && (m == null || o.Ms < m.Ms)) m = o;
+            foreach (DnsOpcion o in ops) if (!o.Propio && !o.Auto && o != a && o.Ms >= 0 && (m == null || o.Ms < m.Ms)) m = o;
             if (m == null) return null;
             if (a != null && a.Ms >= 0 && a.Ms - m.Ms < MejoraMs) return null;
             return m;
@@ -171,7 +179,9 @@ namespace Xuca
             DnsCfg c = DnsRed.Leer(null);
             if (c == null || !c.Cambiable) return;
             if (!app.PedirAdmin(this, T("Para cambiar el DNS, Pulso tiene que estar abierto como administrador (medirlo no lo necesita).", "To change the DNS, Pulso has to be open as administrator (measuring doesn't need it)."))) return;
-            string q = antes + T("¿Cambiar el DNS de \"" + c.Placa + "\" a " + o.Nombre + " (" + string.Join(", ", o.V4) + ")?", "Change the DNS of \"" + c.Placa + "\" to " + o.Nombre + " (" + string.Join(", ", o.V4) + ")?")
+            string q = antes + (o.Auto
+                ? T("¿Dejar el DNS de \"" + c.Placa + "\" en automático, el de tu router o proveedor (" + string.Join(", ", o.V4) + ")?", "Set the DNS of \"" + c.Placa + "\" to automatic, your router's or ISP's (" + string.Join(", ", o.V4) + ")?")
+                : T("¿Cambiar el DNS de \"" + c.Placa + "\" a " + o.Nombre + " (" + string.Join(", ", o.V4) + ")?", "Change the DNS of \"" + c.Placa + "\" to " + o.Nombre + " (" + string.Join(", ", o.V4) + ")?"))
                 + "\r\n\r\n" + T("Ahora: " + string.Join(", ", c.V4.ToArray()) + ". Podés volver atrás con \"Volver a como estaba\".", "Now: " + string.Join(", ", c.V4.ToArray()) + ". You can undo it with \"Restore previous\".")
                 + "\r\n" + T("Si usás VPN, o el DNS de tu trabajo o de un control parental, dejalo como está.", "If you use a VPN, or a work or parental-control DNS, leave it as it is.");
             if (MessageBox.Show(this, q, "DNS", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
@@ -186,9 +196,10 @@ namespace Xuca
                 if (app.Ajuste("dns_antes") != nuevo) { Decir(T("No se pudo anotar el DNS de ahora (el archivo de ajustes está ocupado), así que no se cambió nada.", "The current DNS could not be saved (the settings file is busy), so nothing was changed."), MessageBoxIcon.Warning); return; }
             }
             Cursor = Cursors.WaitCursor;
-            bool ok = DnsRed.Poner(c, string.Join(",", o.V4), v6 ? string.Join(",", o.V6) : null);
+            // Automatico = lista vacia: netsh lo deja en DHCP (IPv4 y, si la placa lo usa, IPv6)
+            bool ok = DnsRed.Poner(c, o.Auto ? "" : string.Join(",", o.V4), v6 ? (o.Auto ? "" : string.Join(",", o.V6)) : null);
             Cursor = Cursors.Default;
-            if (ok) Decir(T("Listo: ahora usás " + o.Nombre + ".", "Done: you are now using " + o.Nombre + "."), MessageBoxIcon.Information);
+            if (ok) Decir(o.Auto ? T("Listo: ahora usás el DNS de tu router o proveedor.", "Done: you are now using your router's or ISP's DNS.") : T("Listo: ahora usás " + o.Nombre + ".", "Done: you are now using " + o.Nombre + "."), MessageBoxIcon.Information);
             else Decir(T("Windows no dejó cambiar el DNS (o quedó a medias). Tocá \"Volver a como estaba\".", "Windows did not allow changing the DNS (or it was left halfway). Click \"Restore previous\"."), MessageBoxIcon.Warning);
             Releer();
         }
@@ -237,7 +248,7 @@ namespace Xuca
                 float y = FilaY + i * FilaAlto;
                 Caja(g, 16, y, 468, FilaAlto - 6, o == mejor ? acento : linea, o == mejor ? 2f : 1f);
                 using (Brush b = new SolidBrush(texto)) g.DrawString(o.Nombre, fFila, b, 29, y + 6);
-                using (Brush b = new SolidBrush(gris)) g.DrawString(o.V4[0], fPeq, b, 30, y + 27);
+                using (Brush b = new SolidBrush(gris)) g.DrawString(o.Auto ? string.Join(", ", o.V4) : o.V4[0], fPeq, b, 30, y + 27);
                 string ms = !o.Listo ? "···" : o.Ms < 0 ? T("no contesta", "no answer") : Texto(o.Ms);
                 using (Brush b = new SolidBrush(!o.Listo ? gris : o.Ms < 0 ? alerta : o == mejor ? acento : texto)) g.DrawString(ms, o.Listo && o.Ms < 0 ? fPeq : fMs, b, 396, o.Listo && o.Ms < 0 ? y + 16 : y + 8, Der);
                 if (o == a) using (Brush b = new SolidBrush(acento)) g.DrawString(T("en uso", "in use"), fPeq, b, 470, y + 16, Der);
