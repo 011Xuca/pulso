@@ -1,13 +1,50 @@
-<img src="Pulso.ico" width="96" alt="Pulso icon">
+<div align="center">
 
-# Pulso
+<a href="https://xuca.app/pulso/"><img src=".github/assets/banner.png" height="150" alt="Pulso"></a>
+
+# [Pulso](https://xuca.app/pulso/)
+
+**Free, open-source Windows tray app that tells you why your PC lags, disconnects or crashes, and what to try.**
+
+[![Release](https://shieldcn.dev/github/release/011Xuca/pulso.svg?variant=default&size=xs&split=true&labelColor=14301f&labelTextColor=ffffff&color=15803d&valueColor=ffffff&logo=ri:FaTag&logoColor=4ade80)](https://github.com/011Xuca/pulso/releases/latest)
+[![Downloads](https://shieldcn.dev/github/downloads/011Xuca/pulso.svg?variant=default&size=xs&split=true&labelColor=14301f&labelTextColor=ffffff&color=15803d&valueColor=ffffff&logo=ri:FaDownload&logoColor=4ade80)](https://github.com/011Xuca/pulso/releases)
+[![Stars](https://shieldcn.dev/github/stars/011Xuca/pulso.svg?variant=default&size=xs&split=true&labelColor=14301f&labelTextColor=ffffff&color=15803d&valueColor=ffffff&logo=ri:FaStar&logoColor=4ade80)](https://github.com/011Xuca/pulso/stargazers)
+[![License](https://shieldcn.dev/badge/License-MIT.svg?variant=default&size=xs&split=true&labelColor=14301f&labelTextColor=ffffff&color=15803d&valueColor=ffffff&logo=ri:FaBalanceScale&logoColor=4ade80)](LICENSE)
+[![Discord](https://shieldcn.dev/discord/1093766638421155873.svg?variant=default&size=xs&split=true&labelColor=14301f&labelTextColor=ffffff&color=15803d&valueColor=ffffff&logo=discord&logoColor=4ade80)](https://discord.gg/QsQzJRYB7N)
+<br>
+[![Build](https://shieldcn.dev/github/ci/011Xuca/pulso.svg?workflow=publicar.yml&variant=default&size=xs&split=true&labelColor=14301f&labelTextColor=ffffff)](https://github.com/011Xuca/pulso/actions/workflows/publicar.yml)
+[![.NET Framework](https://shieldcn.dev/badge/.NET_Framework-4.8.svg?variant=default&size=xs&split=true&labelColor=14301f&labelTextColor=ffffff&color=15803d&valueColor=ffffff)](https://dotnet.microsoft.com/download/dotnet-framework/net48)
+[![Windows](https://shieldcn.dev/badge/Windows-10_%7C_11.svg?variant=default&size=xs&split=true&labelColor=14301f&labelTextColor=ffffff&color=15803d&valueColor=ffffff&logo=ri:FaWindows&logoColor=4ade80)](https://www.microsoft.com/software-download/windows11)
+[![Microsoft Store](https://shieldcn.dev/badge/Microsoft_Store-Pulso_Monitor.svg?variant=default&size=xs&split=true&labelColor=14301f&labelTextColor=ffffff&color=15803d&valueColor=ffffff)](https://apps.microsoft.com/store/detail/9P430WVKTG5J?cid=DevShareMCLPCS)
+
+<a href="https://ko-fi.com/011xuca"><img src="https://ko-fi.com/img/githubbutton_sm.svg" width="340" alt="Support me on Ko-fi"></a>
+
+**[Download](#download) | [What it does](#what-it-does) | [How to use it](#how-to-use-it) | [Changelog](CHANGELOG.md)**
+
+**English** | [Español](#-español)
+
+<details>
+<summary>★ Star History</summary>
+
+If Pulso helped you, leave the repo a star: it helps other people find it.
+
+<a href="https://www.star-history.com/#011Xuca/pulso&Date">
+ <picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=011Xuca/pulso&type=date&legend=top-left&theme=dark">
+  <img alt="Star history of Pulso" src="https://api.star-history.com/chart?repos=011Xuca/pulso&type=date&legend=top-left" width="600">
+ </picture>
+</a>
+
+</details>
+
+</div>
+
+---
 
 Free app for **Windows 10 and 11** that does **all-round monitoring of your PC** from the tray (next to the clock): **network and latency**, **USB**, **gaming performance**, **Windows errors** and the **state of your CPU, graphics card, memory and disks**. When the internet drops, the ping spikes, something disconnects, FPS fall, the screen goes black, there's a blue screen or the hardware overheats, it tells you **what happened and what to try**. It also ships a **performance overlay** on top of the game and a **session recorder** that measures a few minutes of real use and builds a report with the bottleneck and what to do about it. On Windows 7 SP1 and 8.1 it runs in a reduced form (see [below](#windows-7-8-and-81)).
 
 <!-- DEMO GIF: record it, save it as docs/demo.gif and delete the two comment markers on the next line -->
 <!-- ![Demo](docs/demo.gif) -->
-
-🇪🇸 [Versión en español más abajo](#-español) · Changelog: [English](CHANGELOG.md) · [Español](CHANGELOG.es.md)
 
 ## Download
 
@@ -108,6 +145,8 @@ Hardware temperatures and sensors use [LibreHardwareMonitorLib](https://github.c
 ---
 
 ## 🇪🇸 Español
+
+[Cambios de cada versión](CHANGELOG.es.md)
 
 App gratis para **Windows 10 y 11** que hace el **monitoreo integral de tu PC** desde la bandeja (al lado del reloj): **red y latencia**, **USB**, **rendimiento en juegos**, **errores de Windows** y el **estado del procesador, la placa de video, la memoria y los discos**. Cuando se corta internet, sube el ping, se desconecta algo, bajan los FPS, la pantalla se pone negra, hay un pantallazo azul o el hardware se calienta de más, te dice **qué fue y qué probar**. Además trae un **overlay de rendimiento** encima del juego y un **grabador de sesión** que mide unos minutos de uso real y te arma un reporte con el cuello de botella y qué conviene hacer. En Windows 7 SP1 y 8.1 anda recortada (ver [más abajo](#windows-7-8-y-81)).
 
