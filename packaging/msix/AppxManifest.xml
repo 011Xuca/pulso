@@ -2,7 +2,8 @@
 <!-- Paquete MSIX para la Microsoft Store. El workflow .github/workflows/publicar.yml reemplaza __VERSION__ y __PUBLISHER__
      (el "Publisher" que da Partner Center, por ejemplo CN=XXXXXXXX-XXXX-...) y lo arma con makeappx.
      La Store firma el paquete: es la forma mas solida de que Defender/SmartScreen no lo traten como desconocido.
-     allowElevation: Pulso pide administrador para leer los sensores (Partner Center pide justificarlo al enviarlo). -->
+     Sin allowElevation: Microsoft la nego dos veces (politica 10.6.3). La version de la Store nunca se eleva; lo que necesita
+     administrador no esta y la app lo dice (src/Admin.cs, SinElevar). -->
 <Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
          xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
          xmlns:uap3="http://schemas.microsoft.com/appx/manifest/uap/windows10/3"
@@ -38,6 +39,5 @@
   </Applications>
   <Capabilities>
     <rescap:Capability Name="runFullTrust" />
-    <rescap:Capability Name="allowElevation" />
   </Capabilities>
 </Package>

@@ -1687,12 +1687,14 @@ namespace Xuca
         // Por que no hay temperatura ni vatios del CPU: lo verdadero segun el caso (no siempre es "falta PawnIO")
         public static string SinDriverTexto()
         {
+            if (Pulso.SinElevar) return T("no está en la versión de la Microsoft Store", "is not in the Microsoft Store version");
             if (!EsAdmin) return T("requiere administrador (Pulso no está elevado)", "requires administrator (Pulso is not elevated)");
             if (PawnOk && PawnSinDatos) return T("PawnIO v" + PawnVer + " instalado, pero no entregó datos del CPU (reintentando)", "PawnIO v" + PawnVer + " is installed but gave no CPU data (retrying)");
             return T("requiere driver (PawnIO, opcional)", "requires a driver (PawnIO, optional)");
         }
         public static string SinDriverCorto()
         {
+            if (Pulso.SinElevar) return T("no disponible", "not available");
             if (!EsAdmin) return T("requiere administrador", "needs administrator");
             if (PawnOk && PawnSinDatos) return T("sin datos (PawnIO)", "no data (PawnIO)");
             return T("requiere driver", "needs a driver");
@@ -1776,6 +1778,9 @@ namespace Xuca
         public override Control PanelExtra() { return new PcVista(Pc, this); }
         internal override string SinAdmin()
         {
+            // Store: GPU (driver de video), Memoria y Discos se leen sin permisos; del procesador falta lo que pide driver y administrador
+            if (Pulso.SinElevar)
+                return Cat != MonitorPC.CAT_CPU ? null : T("La versión de la Microsoft Store no trae la temperatura real del procesador, el voltaje ni los ventiladores de la placa madre. Acá ves lo que Windows informa por su cuenta: uso, velocidad y, si tu equipo los da, vatios y una temperatura aproximada.", "The Microsoft Store version doesn't include the real CPU temperature, voltage or motherboard fans. Here you see what Windows reports on its own: load, clock and, if your PC provides them, watts and an approximate temperature.");
             switch (Cat)
             {
                 case MonitorPC.CAT_CPU: return T("Pulso está abierto sin permisos de administrador: Windows no le deja leer la temperatura, los vatios ni los ventiladores reales, así que acá van a faltar datos.", "Pulso is open without administrator rights: Windows doesn't let it read the real temperature, watts or fans, so data will be missing here.");

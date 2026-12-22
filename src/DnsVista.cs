@@ -178,6 +178,7 @@ namespace Xuca
         {
             DnsCfg c = DnsRed.Leer(null);
             if (c == null || !c.Cambiable) return;
+            if (Pulso.SinElevar) { AMano(antes, c.Placa, o.Auto ? "" : string.Join(", ", o.V4)); return; }
             if (!app.PedirAdmin(this, T("Para cambiar el DNS, Pulso tiene que estar abierto como administrador (medirlo no lo necesita).", "To change the DNS, Pulso has to be open as administrator (measuring doesn't need it)."))) return;
             string q = antes + (o.Auto
                 ? T("¿Dejar el DNS de \"" + c.Placa + "\" en automático, el de tu router o proveedor (" + string.Join(", ", o.V4) + ")?", "Set the DNS of \"" + c.Placa + "\" to automatic, your router's or ISP's (" + string.Join(", ", o.V4) + ")?")
@@ -204,10 +205,24 @@ namespace Xuca
             Releer();
         }
 
+        // Version de la Store: no se eleva, asi que no cambia el DNS. Dice que poner y abre la Configuracion de Windows.
+        void AMano(string antes, string placa, string dns)   // dns vacio = automatico
+        {
+            string q = antes + T("La versión de la Microsoft Store mide los DNS pero no los cambia. Lo podés hacer vos en Windows:", "The Microsoft Store version times DNS servers but doesn't change them. You can do it in Windows:")
+                + "\r\n\r\n" + T("1. Configuración > Red e Internet > tu conexión", "1. Settings > Network & internet > your connection") + (placa != "" ? " (" + placa + ")" : "")
+                + "\r\n" + T("2. Asignación de servidor DNS > Editar", "2. DNS server assignment > Edit")
+                + "\r\n" + (dns == "" ? T("3. Elegí Automático (DHCP) y guardá.", "3. Choose Automatic (DHCP) and save.") : T("3. Elegí Manual, prendé IPv4, poné ", "3. Choose Manual, turn on IPv4, enter ") + dns + T(" y guardá.", " and save."))
+                + "\r\n\r\n" + T("Si usás VPN, o el DNS de tu trabajo o de un control parental, dejalo como está.", "If you use a VPN, or a work or parental-control DNS, leave it as it is.")
+                + "\r\n\r\n" + T("¿Abrir la Configuración de red?", "Open the network settings?");
+            if (MessageBox.Show(this, q, "DNS", MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes)
+                try { System.Diagnostics.Process.Start("ms-settings:network-status"); } catch { }
+        }
+
         void Volver()
         {
             string[] g = (app.Ajuste("dns_antes") ?? "").Split('|');
             if (g.Length != 4) return;
+            if (Pulso.SinElevar) { DnsCfg p = DnsRed.Leer(g[0]); AMano("", p != null ? p.Placa : "", g[1].Replace(",", ", ")); return; }
             if (!app.PedirAdmin(this, T("Para volver el DNS a como estaba, Pulso tiene que estar abierto como administrador.", "To restore the DNS, Pulso has to be open as administrator."))) return;
             DnsCfg c = DnsRed.Leer(g[0]);
             if (c == null) { Decir(T("La placa donde se cambió el DNS no está conectada ahora.", "The adapter where the DNS was changed is not connected now."), MessageBoxIcon.Warning); return; }

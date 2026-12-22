@@ -15,10 +15,16 @@ namespace Xuca
     // Lo que necesita administrador: sensores de hardware (CPU, placa, RAM, SMART), los FPS (sesion ETW: overlay,
     // Rendimiento y Sesion) y cambiar el DNS. Red, USB, Errores y el panel de la bandeja andan igual sin el.
     // "Abrir siempre como administrador" (Ajustes) lo pide solo al abrir; viene prendido fuera de la Store (asi andaba hasta la 1.0.6).
+    // La version de la Microsoft Store NUNCA se eleva (Microsoft nego la capacidad allowElevation): no ofrece reiniciar como
+    // administrador, dice que funciones no trae y enlaza a la pagina de Pulso (ver SinElevar).
     public partial class Pulso
     {
         internal static readonly bool Admin = LeerAdmin();
         static bool LeerAdmin() { try { using (WindowsIdentity id = WindowsIdentity.GetCurrent()) return new WindowsPrincipal(id).IsInRole(WindowsBuiltInRole.Administrator); } catch { return true; } }
+
+        // Version de la Store sin permisos: no se puede elevar, asi que no hay FPS, temperatura real del procesador ni cambio de DNS
+        internal static bool SinElevar { get { return Empaquetada && !Admin; } }
+        internal const string WebInfo = "https://xuca.app/pulso";
 
         // La copia nueva (reiniciada como administrador) espera a que esta suelte el mutex
         internal static bool EsperarMutex;
@@ -48,15 +54,13 @@ namespace Xuca
             catch (UnauthorizedAccessException) { return null; }
         }
 
-        // Empaquetada (Store) hay que abrirla por su alias: el .exe dentro de WindowsApps no arranca con la identidad del paquete
-        string ExeLanzable { get { return Empaquetada ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microsoft\\WindowsApps\\Pulso.exe") : Exe; } }
-
         // Abre otra copia con administrador. true si arranco (esta se tiene que cerrar); false si el usuario dijo que no.
         bool LanzarComoAdmin(bool oculta)
         {
+            if (Empaquetada) return false;
             try
             {
-                ProcessStartInfo i = new ProcessStartInfo(ExeLanzable, "/admin" + (oculta ? " /inicio" : ""));
+                ProcessStartInfo i = new ProcessStartInfo(Exe, "/admin" + (oculta ? " /inicio" : ""));
                 i.UseShellExecute = true;
                 i.Verb = "runas";
                 Process.Start(i);
@@ -72,7 +76,7 @@ namespace Xuca
 
         internal void ReiniciarComoAdmin()
         {
-            if (Admin || salir) return;
+            if (Admin || Empaquetada || salir) return;
             GuardarAjuste("pagina", actual.Clave);   // vuelve a la misma pestaña
             if (LanzarComoAdmin(fv == null)) Salir();
         }
@@ -81,6 +85,7 @@ namespace Xuca
         internal bool PedirAdmin(IWin32Window w, string para)
         {
             if (Admin) return true;
+            if (Empaquetada) return false;   // en la Store quien llama ya ofrece otra cosa
             if (MessageBox.Show(w, para + "\r\n\r\n" + T("¿Reiniciar Pulso como administrador? Windows te va a pedir permiso. Después volvé a tocar el botón.",
                                                        "Restart Pulso as administrator? Windows will ask for permission. Then click the button again."),
                     Nombre, MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes)
@@ -88,11 +93,12 @@ namespace Xuca
             return false;
         }
 
-        // Si no hay ajuste, fuera de la Store viene prendido (como hasta la 1.0.6); en la Store, apagado
+        // Si no hay ajuste viene prendido (como hasta la 1.0.6). En la Store no existe: nunca se eleva
         bool AdminSiempre(System.Collections.Generic.Dictionary<string, string> aj)
         {
             string v;
-            return aj.TryGetValue("admin_siempre", out v) ? v == "1" : !Empaquetada;
+            if (Empaquetada) return false;
+            return aj.TryGetValue("admin_siempre", out v) ? v == "1" : true;
         }
 
         // ---------- Cartel arriba de la pestaña ----------
@@ -111,7 +117,11 @@ namespace Xuca
             cartelAdminBtn.UseVisualStyleBackColor = false;
             cartelAdminBtn.Font = new Font("Segoe UI Semibold", 9.5f);
             cartelAdminBtn.Cursor = Cursors.Hand;
-            cartelAdminBtn.Click += delegate { ReiniciarComoAdmin(); };
+            cartelAdminBtn.Click += delegate
+            {
+                if (SinElevar) { try { Process.Start(WebInfo); } catch { } }
+                else ReiniciarComoAdmin();
+            };
             cartelAdminTxt = new Label();
             cartelAdminTxt.Dock = DockStyle.Fill;
             cartelAdminTxt.TextAlign = ContentAlignment.MiddleLeft;
@@ -131,7 +141,7 @@ namespace Xuca
             string s = Admin || actual == null || !actual.Activo ? null : actual.SinAdmin();
             if (s == null) { cartelAdmin.Visible = false; return; }
             cartelAdminTxt.Text = Semaforo.Marca(Nivel.Amarillo) + s;
-            cartelAdminBtn.Text = T("Reiniciar como administrador", "Restart as administrator");
+            cartelAdminBtn.Text = SinElevar ? T("Más información", "Learn more") : T("Reiniciar como administrador", "Restart as administrator");
             using (Graphics g = cartelAdmin.CreateGraphics())
             {
                 float k = g.DpiX / 96f;

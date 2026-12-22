@@ -89,6 +89,15 @@ namespace Xuca
             return "extra";
         }
 
+        // La version de la Store no mide FPS: esas dos categorias no se dibujan nunca (lo guardado en overlay.txt no cambia)
+        public static bool SinDatos(string clave) { return Pulso.SinElevar && (clave == "fps" || clave == "ft"); }
+        public static List<string> Fuera(List<string> ocultas)
+        {
+            List<string> r = new List<string>(ocultas);
+            foreach (string c in CatClaves) if (SinDatos(c) && !r.Contains(c)) r.Add(c);
+            return r;
+        }
+
         static readonly Regex VarRx = new Regex(@"\{([a-z0-9.]+)");
         static readonly Regex TempRx = new Regex(@"[ \t]*\{(?:cpu\.temp|gpu\.temp|gpu\.hot|gpu\.memtemp)\b[^}]*\}(?:°C|°)?");
 
@@ -300,7 +309,7 @@ namespace Xuca
         // frente); el overlay sigue mostrando solo los juegos de su lista
         public volatile bool Todos;
 
-        public static bool Posible { get { return Environment.Is64BitProcess; } }
+        public static bool Posible { get { return Environment.Is64BitProcess && !Pulso.SinElevar; } }
 
         // Los desplazamientos de EVENT_TRACE_PROPERTIES de abajo son los de 64 bits
         static IntPtr Props()
@@ -677,7 +686,7 @@ namespace Xuca
         public void Poner(OvCfg cfg, OvDatos d, Rectangle pantalla)
         {
             Color baseCol = Color.FromArgb(cfg.ColorTexto);
-            List<List<OvRun>> lineas = OvPlantilla.Armar(OvCat.Filtrar(cfg.Plantilla, cfg.Ocultas), d, Color.FromArgb(255, baseCol), cfg.Negrita);
+            List<List<OvRun>> lineas = OvPlantilla.Armar(OvCat.Filtrar(cfg.Plantilla, OvCat.Fuera(cfg.Ocultas)), d, Color.FromArgb(255, baseCol), cfg.Negrita);
 
             Dictionary<string, Font> fuentes = new Dictionary<string, Font>();
             using (Bitmap medir = new Bitmap(1, 1, PixelFormat.Format32bppPArgb))
@@ -1037,7 +1046,8 @@ namespace Xuca
             bool fpsOk = etw.Andando || etw.Iniciar();
             etw.Todos = true;
             if (!sensoresOn) IniciarSensores();
-            Bench.Motivo = !OvEtw.Posible ? Modulo.T("Hace falta Windows de 64 bits.", "64-bit Windows is required.")
+            Bench.Motivo = Pulso.SinElevar ? Modulo.T("La versión de la Microsoft Store no los mide.", "The Microsoft Store version does not measure them.")
+                : !OvEtw.Posible ? Modulo.T("Hace falta Windows de 64 bits.", "64-bit Windows is required.")
                 : !fpsOk ? Modulo.T("Windows no dejó abrir la sesión de eventos (ETW) que mide los FPS.", "Windows did not allow opening the event session (ETW) that measures FPS.")
                 : Modulo.T("Lo que estuvo al frente no presentó cuadros por DirectX 9 a 12 (puede ser Vulkan, OpenGL o una app de escritorio sin animación).", "Whatever was in front did not present frames through DirectX 9 to 12 (it may be Vulkan, OpenGL or a static desktop app).");
             Bench.Empezar("", automatica);
@@ -1314,10 +1324,11 @@ namespace Xuca
 
             cmbPre = new ComboBox(); cmbPre.DropDownStyle = ComboBoxStyle.DropDownList; cmbPre.SetBounds(10, 222, 400, 24);
             cmbPre.Items.AddRange(Modulo.Idioma == "en" ? OvCat.PresetNombresEn : OvCat.PresetNombresEs);
+            if (Pulso.SinElevar) cmbPre.Items[2] = T("Solo FPS (no está en la versión de la Store)", "FPS only (not in the Store version)");
             cmbPre.SelectedIndex = 0;
             gt.Controls.Add(cmbPre);
             Button bpre = new Button(); bpre.Text = T("Cargar modelo", "Load preset"); bpre.SetBounds(420, 221, 100, 26);
-            bpre.Click += delegate { txt.Text = OvCat.Presets[Math.Max(0, cmbPre.SelectedIndex)].Replace("\n", "\r\n"); };
+            bpre.Click += delegate { if (Pulso.SinElevar && cmbPre.SelectedIndex == 2) return; txt.Text = OvCat.Presets[Math.Max(0, cmbPre.SelectedIndex)].Replace("\n", "\r\n"); };
             gt.Controls.Add(bpre);
 
             Label ayuda = new Label(); ayuda.AutoSize = false; ayuda.SetBounds(10, 254, 510, 70);
@@ -1333,6 +1344,7 @@ namespace Xuca
             {
                 chkCat[i] = new CheckBox(); chkCat[i].Text = T(OvCat.CatEs[i], OvCat.CatEn[i]);
                 chkCat[i].SetBounds(10 + (i % 3) * 172, 22 + (i / 3) * 26, 168, 24);
+                chkCat[i].Enabled = !OvCat.SinDatos(OvCat.CatClaves[i]);
                 chkCat[i].CheckedChanged += Cambio; gc.Controls.Add(chkCat[i]);
             }
 
@@ -1452,7 +1464,7 @@ namespace Xuca
             cargando = true;
             chkActivo.Checked = c.Activo;
             chkFrente.Checked = c.SoloFrente;
-            for (int i = 0; i < chkCat.Length; i++) chkCat[i].Checked = !c.Ocultas.Contains(OvCat.CatClaves[i]);
+            for (int i = 0; i < chkCat.Length; i++) chkCat[i].Checked = !OvCat.SinDatos(OvCat.CatClaves[i]) && !c.Ocultas.Contains(OvCat.CatClaves[i]);
             lista.Items.Clear();
             foreach (string p in c.Procs) lista.Items.Add(p);
             txt.Text = c.Plantilla.Replace("\r\n", "\n").Replace("\n", "\r\n");
@@ -1490,8 +1502,10 @@ namespace Xuca
             if (cargando) return;
             c.Activo = chkActivo.Checked;
             c.SoloFrente = chkFrente.Checked;
+            List<string> antes = new List<string>(c.Ocultas);
             c.Ocultas.Clear();
-            for (int i = 0; i < chkCat.Length; i++) if (!chkCat[i].Checked) c.Ocultas.Add(OvCat.CatClaves[i]);
+            // Una casilla que no se puede tocar (FPS en la version de la Store) deja lo guardado como estaba
+            for (int i = 0; i < chkCat.Length; i++) if (chkCat[i].Enabled ? !chkCat[i].Checked : antes.Contains(OvCat.CatClaves[i])) c.Ocultas.Add(OvCat.CatClaves[i]);
             c.Procs.Clear();
             foreach (object p in lista.Items) c.Procs.Add((string)p);
             c.Plantilla = txt.Text.Replace("\r\n", "\n");

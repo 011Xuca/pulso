@@ -284,7 +284,7 @@ namespace Xuca
     {
         public const string Nombre = "Pulso";
         // Al sacar una version nueva: cambiar esto y subir Pulso.exe a un Release de GitHub con el tag "v" + Version
-        public const string Version = "1.0.8";
+        public const string Version = "1.0.9";
 
         string Dir, Datos, CfgF, Exe;
         readonly List<Modulo> modulos = new List<Modulo>();
@@ -685,7 +685,8 @@ namespace Xuca
         // Como la app pide administrador, un acceso directo en la carpeta de Inicio no la eleva sola:
         // Windows no la arranca (o la arranca sin permisos). Por eso "Iniciar con Windows" usa una tarea
         // programada con "Ejecutar con los privilegios más altos", que SI se eleva solita al iniciar sesión.
-        const string TareaNombre = "Pulso_Inicio";
+        // La version de la Store no se eleva: su tarea lleva otro nombre (no pisa la de GitHub) y arranca con permisos normales.
+        static string TareaNombre { get { return Empaquetada ? "PulsoMonitor_Inicio" : "Pulso_Inicio"; } }
 
         string UltimoError = "";
 
@@ -728,7 +729,7 @@ namespace Xuca
                 "<Task version=\"1.2\" xmlns=\"http://schemas.microsoft.com/windows/2004/02/mit/task\">\r\n" +
                 "  <RegistrationInfo><Description>Abre Pulso al iniciar sesion</Description></RegistrationInfo>\r\n" +
                 "  <Triggers><LogonTrigger><Enabled>true</Enabled><UserId>" + Xml(usuario) + "</UserId><Delay>PT10S</Delay></LogonTrigger></Triggers>\r\n" +
-                "  <Principals><Principal id=\"Author\"><UserId>" + Xml(usuario) + "</UserId><LogonType>InteractiveToken</LogonType><RunLevel>HighestAvailable</RunLevel></Principal></Principals>\r\n" +
+                "  <Principals><Principal id=\"Author\"><UserId>" + Xml(usuario) + "</UserId><LogonType>InteractiveToken</LogonType><RunLevel>" + (Empaquetada ? "LeastPrivilege" : "HighestAvailable") + "</RunLevel></Principal></Principals>\r\n" +
                 "  <Settings>\r\n" +
                 "    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>\r\n" +
                 "    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>\r\n" +
@@ -848,7 +849,7 @@ namespace Xuca
                 ActualizarTextos();
             }));
             bool siempreAdm = AdminSiempre(LeerAjustes());
-            menuAj.Items.Add(Opc(T("Abrir siempre como administrador", "Always open as administrator"), siempreAdm, delegate
+            if (!Empaquetada) menuAj.Items.Add(Opc(T("Abrir siempre como administrador", "Always open as administrator"), siempreAdm, delegate
             {
                 GuardarAjuste("admin_siempre", siempreAdm ? "0" : "1");
                 ActualizarTextos();
@@ -862,7 +863,7 @@ namespace Xuca
                 if (quiere && !TareaExiste())
                 {
                     // La tarea arranca a Pulso con administrador: sin el, Windows puede no dejar crearla
-                    if (!Admin) PedirAdmin(fv, T("No se pudo activar el inicio con Windows: hace falta abrir Pulso como administrador una vez para crearlo.", "Could not enable start with Windows: Pulso has to be opened as administrator once to set it up."));
+                    if (!Admin && !Empaquetada) PedirAdmin(fv, T("No se pudo activar el inicio con Windows: hace falta abrir Pulso como administrador una vez para crearlo.", "Could not enable start with Windows: Pulso has to be opened as administrator once to set it up."));
                     else MessageBox.Show(T("No se pudo activar el inicio con Windows:\n", "Could not enable start with Windows:\n") + UltimoError, Nombre);
                 }
             }));
