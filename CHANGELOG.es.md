@@ -2,6 +2,12 @@
 
 Todo lo que cambió en cada versión de **Pulso**. La más nueva va arriba.
 
+## v1.0.9
+
+### Cambios
+- **Versión de la Microsoft Store**: ya no pide permisos de administrador en ningún caso. Por eso no mide los FPS, no lee la temperatura real del procesador, su voltaje ni los ventiladores de la placa madre, y no cambia el DNS por su cuenta (lo mide y te dice cómo cambiarlo en Windows). Las pestañas lo aclaran. Todo lo demás anda igual.
+- La versión de GitHub y winget no cambia: sigue con todas las funciones.
+
 ## v1.0.8
 
 ### Cambios

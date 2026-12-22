@@ -2,6 +2,12 @@
 
 Everything that changed in each version of **Pulso**. The newest is on top. (Spanish version: [CHANGELOG.es.md](CHANGELOG.es.md).)
 
+## v1.0.9
+
+### Changes
+- **Microsoft Store version**: it no longer asks for administrator rights at all. Because of that it doesn't measure FPS, doesn't read the real CPU temperature, its voltage or the motherboard fans, and doesn't change the DNS on its own (it times it and tells you how to change it in Windows). The tabs say so. Everything else works the same.
+- The GitHub and winget version doesn't change: it keeps every feature.
+
 ## v1.0.8
 
 ### Changes

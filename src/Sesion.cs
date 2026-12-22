@@ -20,7 +20,7 @@ namespace Xuca
     {
         static readonly int[] Minutos = { 1, 5, 10, 15, 30 };
 
-        internal override string SinAdmin() { return Pulso.Win10 ? T("Pulso está abierto sin permisos de administrador: Windows no le deja medir los FPS, así que el overlay de rendimiento, los bajones y las grabaciones de sesión no andan.", "Pulso is open without administrator rights: Windows doesn't let it measure FPS, so the performance overlay, drops and session recordings don't work.") : null; }
+        internal override string SinAdmin() { if (Pulso.SinElevar) return T("La versión de la Microsoft Store no mide los FPS. El reporte trae el uso del procesador y de la placa de video, la VRAM, la RAM, la paginación y el diagnóstico del sistema.", "The Microsoft Store version doesn't measure FPS. The report includes CPU and graphics card usage, VRAM, RAM, paging and the system diagnosis."); return Pulso.Win10 ? T("Pulso está abierto sin permisos de administrador: Windows no le deja medir los FPS, así que el overlay de rendimiento, los bajones y las grabaciones de sesión no andan.", "Pulso is open without administrator rights: Windows doesn't let it measure FPS, so the performance overlay, drops and session recordings don't work.") : null; }
 
         public MonitorSesion()
         {
@@ -30,6 +30,11 @@ namespace Xuca
             ContEs = "Sesiones"; ContEn = "Sessions";
             VacioEs = "Sesión graba cómo rinde la PC mientras jugás (FPS, 1 % y 0.1 % low, tirones, temperaturas, VRAM, RAM) y te dice en una línea qué la frena y qué hacer.\r\nTocá \"Grabar sesión\", o prendé Ajustes > \"Grabar sesiones solas al jugar\" para que grabe sola con los juegos de la lista del Overlay de rendimiento.";
             VacioEn = "Session records how the PC performs while you play (FPS, 1% and 0.1% low, stutters, temperatures, VRAM, RAM) and tells you in one line what holds it back and what to do.\r\nPress \"Record session\", or turn on Settings > \"Record sessions automatically while gaming\" so it records by itself with the games in the Performance overlay list.";
+            if (Pulso.SinElevar)
+            {
+                VacioEs = VacioEs.Replace("(FPS, 1 % y 0.1 % low, tirones, temperaturas, VRAM, RAM)", "(uso, temperatura de la placa de video, VRAM, RAM)");
+                VacioEn = VacioEn.Replace("(FPS, 1% and 0.1% low, stutters, temperatures, VRAM, RAM)", "(usage, graphics card temperature, VRAM, RAM)");
+            }
             ApagadoEs = "La grabación de sesión está apagada. Prendela con la casilla \"Activado\".";
             ApagadoEn = "Session recording is off. Turn it on with the \"Enabled\" box.";
         }

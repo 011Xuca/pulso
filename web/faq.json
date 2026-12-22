@@ -95,6 +95,16 @@
     },
     {
       "q": {
+        "es": "¿Qué diferencia hay entre la versión de la Microsoft Store y la de esta página?",
+        "en": "What is the difference between the Microsoft Store version and the one on this page?"
+      },
+      "a": {
+        "es": "La de la Microsoft Store (Pulso Monitor) nunca pide permisos de administrador. Por eso no mide los FPS, no lee la temperatura real del procesador, su voltaje ni los ventiladores de la placa madre, y no cambia el DNS por su cuenta. Red, USB, errores de Windows, placa de video, memoria, discos y grabación de sesión (sin FPS) funcionan igual. Si querés esas funciones, usá la versión completa: <a href=\"https://github.com/011Xuca/pulso/releases/latest/download/Pulso.exe\">descargá Pulso.exe</a>, también gratis. Cerrá una antes de abrir la otra.",
+        "en": "The Microsoft Store one (Pulso Monitor) never asks for administrator rights. Because of that it does not measure FPS, read the real CPU temperature, its voltage or the motherboard fans, or change the DNS on its own. Network, USB, Windows errors, graphics card, memory, drives and session recording (without FPS) work the same. If you want those features, use the full version: <a href=\"https://github.com/011Xuca/pulso/releases/latest/download/Pulso.exe\">download Pulso.exe</a>, also free. Close one before opening the other."
+      }
+    },
+    {
+      "q": {
         "es": "¿Cómo mido los FPS de un juego con Pulso?",
         "en": "How do I measure a game's FPS with Pulso?"
       },
