@@ -13,6 +13,8 @@ Free app for **Windows 10 and 11** that does **all-round monitoring of your PC**
 
 **[Download Pulso.exe](https://github.com/011Xuca/pulso/releases/latest/download/Pulso.exe)**
 
+Also on the **[Microsoft Store](https://apps.microsoft.com/store/detail/9P430WVKTG5J?cid=DevShareMCLPCS)** as Pulso Monitor. It is a reduced version: no FPS, no real CPU temperature and it doesn't change the DNS.
+
 Nothing to install: open it and go. It uses the .NET that Windows already ships (if yours is missing it, the app tells you and takes you to the .NET Framework 4.8 download).
 
 > The first time, Windows may show a blue warning (SmartScreen) because the `.exe` isn't signed. Click **More info** and then **Run anyway**.
@@ -112,6 +114,8 @@ App gratis para **Windows 10 y 11** que hace el **monitoreo integral de tu PC** 
 ### Descargar
 
 **[Descargar Pulso.exe](https://github.com/011Xuca/pulso/releases/latest/download/Pulso.exe)**
+
+También está en la **[Microsoft Store](https://apps.microsoft.com/store/detail/9P430WVKTG5J?cid=DevShareMCLPCS)** como Pulso Monitor. Es una versión recortada: sin FPS, sin la temperatura real del procesador y sin cambiar el DNS.
 
 No hace falta instalar nada: lo abrís y listo. Usa el .NET que ya trae Windows (si a tu Windows le falta, la app te avisa y te lleva a la descarga de .NET Framework 4.8).
 
