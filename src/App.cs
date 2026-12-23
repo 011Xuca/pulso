@@ -284,7 +284,7 @@ namespace Xuca
     {
         public const string Nombre = "Pulso";
         // Al sacar una version nueva: cambiar esto y subir Pulso.exe a un Release de GitHub con el tag "v" + Version
-        public const string Version = "1.0.9";
+        public const string Version = "1.0.10";
 
         string Dir, Datos, CfgF, Exe;
         readonly List<Modulo> modulos = new List<Modulo>();
@@ -310,7 +310,7 @@ namespace Xuca
         CheckBox chkActivo;
         readonly List<Button> botones = new List<Button>();
         readonly Dictionary<Modulo, Button> pestanas = new Dictionary<Modulo, Button>();
-        Button bReg, bLimp, bCopiar, bAj, bKofi, bOver, bNov;
+        Button bReg, bLimp, bCopiar, bAj, bKofi, bOver, bNov, bGuia;
         ContextMenuStrip menuAj;
         FlowLayoutPanel arriba, fila2;
         Panel medio, caja;
@@ -953,6 +953,7 @@ namespace Xuca
                 bAj.Text = T("Ajustes", "Settings");
                 bOver.Text = T("Overlay de rendimiento", "Performance overlay");
                 bNov.Text = T("Novedades", "What's new");
+                bGuia.Text = T("Guías", "Guides");
                 bKofi.Text = T("♥ Apoyar en Ko-fi", "♥ Support on Ko-fi");
                 chkActivo.Text = T("Activado", "Enabled");
                 chkActivo.Checked = actual.Activo;
@@ -1072,8 +1073,10 @@ namespace Xuca
             // Fila de arriba: lo de toda la app
             arriba = new FlowLayoutPanel();
             arriba.Dock = DockStyle.Top;
-            arriba.Height = (int)(44 * k);
-            arriba.Padding = new Padding((int)(10 * k), (int)(9 * k), (int)(10 * k), 0);
+            // Si no entran todos los botones (ventana angosta) pasan a otra linea, como las pestañas
+            arriba.AutoSize = true;
+            arriba.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            arriba.Padding = new Padding((int)(10 * k), (int)(12 * k), (int)(10 * k), 0);
 
             // Ajustes: idioma, tema, inicio con Windows y copia del estilo del overlay (el menu se arma al abrirlo, asi siempre muestra lo que esta elegido)
             menuAj = new ContextMenuStrip();
@@ -1087,6 +1090,9 @@ namespace Xuca
             // Novedades: la ultima version del changelog (embebido) en el idioma de la app; el resto, en GitHub
             bNov = Boton(arriba, delegate { Novedades.Mostrar(oscuroAhora, icono); });
 
+            // Guías: las de xuca.app (salen de web/guias.json; las de Pulso estan primeras)
+            bGuia = Boton(arriba, delegate { try { Process.Start("https://xuca.app/guias/"); } catch { } });
+
             // Ko-fi: celeste fijo, igual que en Brio (no cambia con el tema)
             bKofi = Boton(arriba, delegate { try { Process.Start("https://ko-fi.com/011xuca"); } catch { } });
             botones.Remove(bKofi);
@@ -1096,13 +1102,15 @@ namespace Xuca
             bKofi.FlatAppearance.BorderColor = Color.FromArgb(143, 211, 244);
             bKofi.FlatAppearance.MouseOverBackColor = Color.FromArgb(186, 230, 250);
 
+            foreach (Control c in arriba.Controls) c.Margin = new Padding(0, 0, (int)(8 * k), (int)(8 * k));
+
             // Segunda fila: pestañas Red / USB y lo de la pestaña elegida
             fila2 = new FlowLayoutPanel();
             fila2.Dock = DockStyle.Top;
             // Son 9 pestañas: en una ventana angosta pasan a una segunda linea en vez de quedar cortadas
             fila2.AutoSize = true;
             fila2.AutoSizeMode = AutoSizeMode.GrowAndShrink;
-            fila2.Padding = new Padding((int)(10 * k), (int)(4 * k), (int)(10 * k), (int)(6 * k));
+            fila2.Padding = new Padding((int)(10 * k), (int)(10 * k), (int)(10 * k), (int)(10 * k));
             pestanas.Clear();
             foreach (Modulo m in modulos)
             {
@@ -1110,7 +1118,7 @@ namespace Xuca
                 Button p = Boton(fila2, delegate { Elegir(mm); });
                 p.Font = new Font("Segoe UI Semibold", 9.5f);
                 p.Padding = new Padding((int)(8 * k), 0, (int)(8 * k), 0);
-                p.Margin = new Padding(0, 0, (int)(6 * k), (int)(4 * k));
+                p.Margin = new Padding(0, 0, (int)(6 * k), (int)(10 * k));
                 pestanas[m] = p;
             }
             chkActivo = new CheckBox();
@@ -1119,7 +1127,7 @@ namespace Xuca
             chkActivo.Checked = actual.Activo;
             chkActivo.CheckedChanged += delegate { if (chkActivo.Checked != actual.Activo) Prender(actual, chkActivo.Checked); };
             fila2.Controls.Add(chkActivo);
-            bReg = Boton(fila2, delegate { if (File.Exists(actual.LogF)) Process.Start("notepad.exe", "\"" + actual.LogF + "\""); });
+            bReg = Boton(fila2, delegate { AbrirRegistro(actual.LogF); });
             bLimp = Boton(fila2, delegate { actual.Limpiar(); LlenarTexto(); ActualizarEstado(); });
             // El ultimo aviso de la pestaña (el diagnostico de un error, un corte...) para pegarlo en un foro, sin datos personales.
             // La pestaña Sesión tiene su propio "Copiar reporte" al lado de "Grabar sesión".
@@ -1178,6 +1186,22 @@ namespace Xuca
             timerTema.Start();
             fv.Show();
             fv.Activate();
+        }
+
+        // Abre el registro con el programa que la PC usa para los .txt. No se llama derecho a notepad.exe: en Windows 11 el
+        // Bloc de notas se puede desinstalar (o reemplazar por otro editor) y ahi Process.Start tira un error.
+        void AbrirRegistro(string arch)
+        {
+            if (!File.Exists(arch))
+            {
+                MessageBox.Show(fv, T("Esta pestaña todavía no tiene registro: se crea con la primera anotación.", "This tab has no log yet: it is created with the first entry."), Nombre, MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+            try { Process.Start(arch); return; } catch { }
+            try { Process.Start("notepad.exe", "\"" + arch + "\""); return; } catch { }
+            // Sin ningun programa para .txt: al menos se muestra el archivo en su carpeta
+            try { Process.Start("explorer.exe", "/select,\"" + arch + "\""); return; } catch { }
+            MessageBox.Show(fv, T("No se pudo abrir el registro. Está en:\r\n", "Could not open the log. It is in:\r\n") + arch, Nombre, MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
 
         void CerrarVentana()

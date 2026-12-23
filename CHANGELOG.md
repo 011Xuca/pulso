@@ -2,6 +2,20 @@
 
 Everything that changed in each version of **Pulso**. The newest is on top. (Spanish version: [CHANGELOG.es.md](CHANGELOG.es.md).)
 
+## v1.0.10
+
+### New
+- **Guides button**: opens the xuca.app guides in your browser (lag and drops, USB devices that disconnect, temperatures and how to measure FPS).
+
+### Changes
+- More space between the top buttons, the tabs and the **Open log** row. In a narrow window, the top buttons wrap to another line.
+- **Performance**: the CPU at 100 % because of the game alone (loading, compiling shaders or because it is the limit) no longer raises an alert. It alerts when background programs use a significant share (15 % or more).
+
+### Fixes
+- **Open log** failed on PCs without Notepad. It now opens with the program you have set for .txt files.
+- **The game lost focus**: it no longer alerts when you switch programs yourself with the Windows key, Alt+Tab or a click outside the game (a quick tap used to slip through), even if what you opened takes a while to show up. Nor on a split-second window change, when you close the game, or on the game's own error message. It still alerts if something takes you out of the game for more than a second and a half, if a window appears and closes by itself, or if the same program keeps doing it.
+- Browsers, screenshot tools (Flameshot, Lightshot, Greenshot...) and remote desktop programs (RustDesk, AnyDesk...) in fullscreen are no longer taken for a game.
+
 ## v1.0.9
 
 ### Changes

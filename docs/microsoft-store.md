@@ -64,7 +64,7 @@ Importante: esta versión no pide permisos de administrador. Por eso no mide los
 
 **Palabras de búsqueda (máx. 7, 30 caracteres cada una):** monitor de pc, overlay para juegos, prueba de velocidad, ping, latencia, errores de windows, hardware
 
-**Novedades de esta versión (1.0.9):** Clic derecho en el ícono de la bandeja: batería de tus dispositivos, RAM y tráfico en vivo. Esta versión nunca pide permisos de administrador, y las pestañas aclaran qué datos no puede leer.
+**Novedades de esta versión (1.0.10):** Menos avisos falsos mientras jugás, botón Guías, más espacio entre los botones y arreglado el error al tocar Abrir registro en las PC sin el Bloc de notas.
 
 ## Ficha en inglés (English)
 
@@ -104,7 +104,7 @@ Important: this version never asks for administrator rights. Because of that it 
 
 **Search terms (max 7, 30 characters each):** game overlay, speed test, hardware monitor, bluescreen, game performance, ping test, pc health
 
-**What's new in this version (1.0.9):** Right-click the tray icon: your devices' battery, RAM and live traffic. This version never asks for administrator rights, and the tabs say which data it cannot read.
+**What's new in this version (1.0.10):** Fewer false alerts while you play, a Guides button, more space between the buttons, and a fix for the error when clicking Open log on PCs without Notepad.
 
 ## Notes for certification (en inglés, máx. 2000 caracteres; pegar tal cual)
 ```
