@@ -2,6 +2,20 @@
 
 Todo lo que cambió en cada versión de **Pulso**. La más nueva va arriba.
 
+## v1.0.10
+
+### Nuevo
+- **Botón Guías**: abre las guías de xuca.app en el navegador (lag y cortes, USB que se desconectan, temperaturas y cómo medir FPS).
+
+### Cambios
+- Más espacio entre los botones de arriba, las pestañas y la fila de **Abrir registro**. En una ventana angosta, los botones de arriba pasan a otra línea.
+- **Rendimiento**: el procesador al 100 % por el juego solo (al cargar, al compilar shaders o porque es el límite) ya no da aviso. Avisa cuando los programas de fondo usan una parte importante (15 % o más).
+
+### Arreglos
+- **Abrir registro** daba error en las PC sin el Bloc de notas. Ahora abre con el programa que tengas elegido para los .txt.
+- **El juego perdió el foco**: ya no avisa si cambiás vos de programa con la tecla Windows, Alt+Tab o un clic fuera del juego (antes un toque rápido se le escapaba), aunque lo que abriste tarde en aparecer. Tampoco por un cambio de ventana de un instante, al cerrar el juego, ni por el cartel de error del propio juego. Sigue avisando si algo te saca del juego más de un segundo y medio, si una ventana aparece y se cierra sola, o si el mismo programa insiste.
+- Los navegadores, las capturas de pantalla (Flameshot, Lightshot, Greenshot...) y el escritorio remoto (RustDesk, AnyDesk...) en pantalla completa ya no se toman como un juego.
+
 ## v1.0.9
 
 ### Cambios

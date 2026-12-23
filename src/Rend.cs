@@ -69,12 +69,18 @@ namespace Xuca
         [DllImport("user32.dll")] static extern int GetWindowThreadProcessId(IntPtr h, out int pid);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
 
+        // Recortes de pantalla: tapan todo el monitor, pero los abris vos con un atajo (ni son juegos ni le roban el foco)
+        const string Capturas = "snippingtool|screenclippinghost|screensketch|snagit32|snagiteditor|sharex|flameshot|lightshot|greenshot|picpick|gyazowin|snipaste";
+        const string Navegadores = "^(chrome|msedge|firefox|opera|opera_gx|brave|vivaldi|thorium|librewolf|waterfox|zen)$";
+        // Navegadores (con sus variantes) y programas hechos con Chromium o Firefox: se reconocen por la ventana, sin depender del nombre
+        static readonly Regex ClaseNoJuego = new Regex("^(Progman|WorkerW|Shell_TrayWnd|Chrome_WidgetWin_\\d+|MozillaWindowClass)$");
         // Programas en pantalla completa que no son juegos
-        static readonly Regex NoJuego = new Regex("^(explorer|chrome|msedge|firefox|opera|opera_gx|brave|vivaldi|vlc|mpc-hc64|mpc-hc|mpc-be64|potplayer|potplayermini64|wmplayer|applicationframehost|lockapp|searchhost|startmenuexperiencehost|shellexperiencehost|textinputhost|powerpnt|pulso|obs64|discord|spotify|steamwebhelper|snippingtool|screenclippinghost|screensketch|snagit32|snagiteditor|sharex)$", RegexOptions.IgnoreCase);
+        static readonly Regex NoJuego = new Regex("^(explorer|chrome|msedge|firefox|opera|opera_gx|brave|vivaldi|vlc|mpc-hc64|mpc-hc|mpc-be64|potplayer|potplayermini64|wmplayer|applicationframehost|lockapp|searchhost|startmenuexperiencehost|shellexperiencehost|textinputhost|powerpnt|pulso|obs64|discord|spotify|steamwebhelper|dwm|csrss|logonui|consent|werfault|rustdesk|anydesk|teamviewer|mstsc|msrdc|vmware|virtualboxvm|" + Capturas + ")$", RegexOptions.IgnoreCase);
 
         static readonly int miPid = Process.GetCurrentProcess().Id;
         volatile int pidJuego;
         string nomJuego = "";
+        IntPtr ventanaJuego;   // solo la toca la vuelta principal
         // El juego que se esta jugando ahora (lo usa el monitor de hardware para los maximos "jugando" y el contexto de los avisos)
         public static volatile string JuegoAhora = "";
 
@@ -86,8 +92,7 @@ namespace Xuca
             if (h == IntPtr.Zero) return 0;
             StringBuilder cls = new StringBuilder(64);
             GetClassName(h, cls, 64);
-            string c = cls.ToString();
-            if (c == "Progman" || c == "WorkerW" || c == "Shell_TrayWnd") return 0;
+            if (ClaseNoJuego.IsMatch(cls.ToString())) return 0;
             RECT r;
             if (!GetWindowRect(h, out r)) return 0;
             MONITORINFO mi = new MONITORINFO(); mi.cbSize = Marshal.SizeOf(typeof(MONITORINFO));
@@ -96,9 +101,10 @@ namespace Xuca
             int pid;
             GetWindowThreadProcessId(h, out pid);
             if (pid == 0 || pid == miPid) return 0;
-            if (pid == pidJuego) { nombre = nomJuego; return pid; }
+            if (pid == pidJuego) { nombre = nomJuego; ventanaJuego = h; return pid; }
             try { using (Process p = Process.GetProcessById(pid)) nombre = p.ProcessName; } catch { return 0; }
             if (NoJuego.IsMatch(nombre)) return 0;
+            ventanaJuego = h;
             return pid;
         }
 
@@ -121,6 +127,7 @@ namespace Xuca
         class Robo
         {
             public DateTime Desde; public string Proc = "", Titulo = "";
+            public IntPtr Ventana;
             public int AbiertoHace = -1;                                       // segundos desde que arranco ese programa (-1 = no se sabe)
             public double SinTocar;                                            // segundos sin teclado ni mouse justo antes del cambio
             public DateTime PrimerUso = DateTime.MinValue, UltimoUso;          // tu entrada (teclado o mouse) con esa ventana adelante
@@ -138,9 +145,32 @@ namespace Xuca
         const double UsoMinSeg = 3, JugandoSeg = 10;
         const int RecienAbiertoSeg = 30, GraciaMs = 500, MinimizoMs = 1000, GestoMs = 8000;
         DateTime gestoTuyo = DateTime.MinValue;   // la ultima vez que fuiste vos a Windows (solo lo toca el hilo del foco)
+        readonly List<DateTime> gestos = new List<DateTime>();   // los de los ultimos GestosMin (para lo que abriste y tarda en aparecer)
+        const int GestosMin = 3;
+        void Gesto()
+        {
+            DateTime a = DateTime.Now;
+            if (gestos.Count == 0 || (a - gestos[gestos.Count - 1]).TotalMilliseconds > 500) gestos.Add(a);
+            gestos.RemoveAll(delegate (DateTime g) { return (a - g).TotalMinutes > GestosMin; });
+            gestoTuyo = a;
+        }
+        // El programa arranco enseguida de un gesto tuyo (Inicio, un acceso directo...): lo abriste vos, por mas que tarde en mostrar la ventana
+        internal static bool LoAbristeVos(List<DateTime> gestos, DateTime arranco)
+        {
+            foreach (DateTime g in gestos) { double d = (arranco - g).TotalMilliseconds; if (d > -1000 && d < GestoMs) return true; }
+            return false;
+        }
         [DllImport("user32.dll")] static extern IntPtr SetTimer(IntPtr h, IntPtr id, uint ms, IntPtr proc);
         [DllImport("user32.dll")] static extern bool KillTimer(IntPtr h, IntPtr id);
         static readonly Regex MenuDeVos = new Regex("^(startmenuexperiencehost|searchhost|searchapp|searchui)$", RegexOptions.IgnoreCase);
+        // Un parpadeo: el juego volvio enseguida y la otra ventana sigue abierta (pasaste de una a otra, o se asomo y nada mas).
+        // Si la ventana se cerro sola (la consola de una tarea programada) o el mismo programa insiste, si se avisa.
+        const double BreveSeg = 1.5;
+        const int BreveVeces = 3, BreveMin = 10;
+        internal static bool Parpadeo(double atrasSeg, bool sigueAbierta, int veces) { return atrasSeg < BreveSeg && sigueAbierta && veces < BreveVeces; }
+        readonly Dictionary<string, List<DateTime>> breves = new Dictionary<string, List<DateTime>>();
+        [DllImport("user32.dll")] static extern bool IsWindow(IntPtr h);
+        [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
         internal static Nivel? NivelFoco(double usoSeg, int abiertoHaceSeg, double sinTocarSeg)
         {
             if (usoSeg >= UsoMinSeg) return null;
@@ -164,7 +194,7 @@ namespace Xuca
         readonly Dictionary<string, DateTime> roboAvisado = new Dictionary<string, DateTime>();
 
         // Ventanas que abris vos: el Alt+Tab, el menu inicio, la busqueda, el administrador de tareas
-        static readonly Regex DeVos = new Regex("^(startmenuexperiencehost|searchhost|searchapp|searchui|shellexperiencehost|taskmgr|pulso|snippingtool|screenclippinghost|screensketch)$", RegexOptions.IgnoreCase);
+        static readonly Regex DeVos = new Regex("^(startmenuexperiencehost|searchhost|searchapp|searchui|shellexperiencehost|taskmgr|pulso|" + Capturas + ")$", RegexOptions.IgnoreCase);
         static readonly Regex ClaseSwitch = new Regex("^(MultitaskingViewFrame|XamlExplorerHostIslandWindow|ForegroundStaging|TaskSwitcherWnd|Shell_TrayWnd|Shell_SecondaryTrayWnd|Progman|WorkerW|NotifyIconOverflowWindow|TopLevelWindowForOverflowXamlIsland)$");
 
         void VueltaFoco()
@@ -177,16 +207,45 @@ namespace Xuca
             IntPtr hookMin = SetWinEventHook(0x16, 0x16, IntPtr.Zero, alCambiar, 0, 0, 0);
             // Cada 50 ms (WM_TIMER en este mismo hilo) se mira la tecla Windows y el Alt+Tab: al cambiar la ventana ya pueden estar sueltas
             IntPtr reloj = SetTimer(IntPtr.Zero, IntPtr.Zero, 50, IntPtr.Zero);
-            try { MSG m; while (!parar && GetMessage(out m, IntPtr.Zero, 0, 0) > 0) { if (m.msg == 0x113) MirarTeclas(); } }
+            try { MSG m; while (!parar && GetMessage(out m, IntPtr.Zero, 0, 0) > 0) { if (m.msg == 0x113) MirarReloj(); } }
             finally { if (reloj != IntPtr.Zero) KillTimer(IntPtr.Zero, reloj); UnhookWinEvent(hook); if (hookMin != IntPtr.Zero) UnhookWinEvent(hookMin); tidFoco = 0; }
         }
 
-        // Tecla Windows (0x5B / 0x5C) o Alt+Tab apretados con un juego abierto: lo que cambie enseguida lo hiciste vos
+        // Con un juego abierto, lo que cambie enseguida lo hiciste vos si apretaste la tecla Windows (0x5B / 0x5C), Alt+Tab o
+        // Impr Pant (0x2C), o si hiciste clic afuera del juego (en el otro monitor)
         void MirarTeclas()
         {
-            if (pidJuego != 0 && (Apretada(0x5B) || Apretada(0x5C) || (Apretada(0x12) && Apretada(0x09)))) gestoTuyo = DateTime.Now;
+            // Sin cortar antes: cada consulta borra el "se apreto" de esa tecla, y uno viejo no tiene que contar despues
+            bool win = Apreto(0x5B) | Apreto(0x5C), impr = Apreto(0x2C), alt = Apreto(0x12), tab = Apreto(0x09), esc = Apreto(0x1B), ctrl = Apretada(0x11);
+            int juego = pidJuego;
+            bool clic = ClicAfuera(juego);
+            if (juego != 0 && (win || impr || (alt && (tab || esc)) || (ctrl && esc) || clic)) Gesto();
         }
 
+        void MirarReloj()
+        {
+            MirarTeclas();
+            // Saliste del juego por tu cuenta y seguis afuera: lo que se abra mientras tanto (o apenas volves) tambien es tuyo
+            int juego = pidJuego;
+            if (juego == 0 || ultimoAdelante == 0 || ultimoAdelante == juego) return;
+            lock (cerrojoFoco) { if (robo != null) return; }
+            Gesto();
+        }
+
+        [StructLayout(LayoutKind.Sequential)] struct PUNTO { public int X, Y; }
+        [DllImport("user32.dll")] static extern bool GetCursorPos(out PUNTO p);
+        [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(PUNTO p);
+        static bool ClicAfuera(int juego)
+        {
+            bool izq = Apreto(0x01), der = Apreto(0x02);
+            PUNTO p; int pid;
+            if (!(izq || der) || !GetCursorPos(out p)) return false;
+            GetWindowThreadProcessId(WindowFromPoint(p), out pid);
+            return pid != 0 && pid != juego;
+        }
+
+        // Apretada ahora o desde la ultima consulta (bit bajo): un toque corto puede empezar y terminar entre dos vueltas del reloj
+        static bool Apreto(int vk) { return (GetAsyncKeyState(vk) & 0x8001) != 0; }
         static bool Apretada(int vk) { return (GetAsyncKeyState(vk) & 0x8000) != 0; }
 
         void AlCambiar(IntPtr hook, uint ev, IntPtr hwnd, int obj, int child, uint hiloV, uint ms)
@@ -205,7 +264,7 @@ namespace Xuca
                 GetClassName(hwnd, cls, 64);
                 bool deWindows = ClaseSwitch.IsMatch(cls.ToString());
                 if (!deWindows && pid != juego) { try { using (Process p = Process.GetProcessById(pid)) deWindows = MenuDeVos.IsMatch(p.ProcessName); } catch { } }
-                if (deWindows) gestoTuyo = DateTime.Now;
+                if (deWindows) Gesto();
                 if (pid == juego)
                 {
                     // Volvio el juego: si se lo habian sacado, se avisa con cuanto duro
@@ -215,18 +274,21 @@ namespace Xuca
                     return;
                 }
                 if (antes != juego) return;
+                MirarTeclas();   // el clic que lo cambio puede ser posterior a la ultima vuelta del reloj
                 lock (cerrojoFoco) { if (robo != null) return; }
                 // Lo hiciste vos: Alt, Windows, Ctrl o un clic en el momento del cambio, o una ventana del sistema que abris vos
                 if (Apretada(0x12) || Apretada(0x5B) || Apretada(0x5C) || Apretada(0x11) || Apretada(0x01) || Apretada(0x02)) return;
                 if ((DateTime.Now - juegoMinimizado).TotalMilliseconds < MinimizoMs) return;   // lo minimizaste vos (boton o atajo)
                 if (deWindows || (DateTime.Now - gestoTuyo).TotalMilliseconds < GestoMs) return;   // fuiste vos con la tecla Windows, Alt+Tab o la barra
                 double sinTocar = (DateTime.Now - UltimaEntrada()).TotalSeconds;
-                string nom = ""; int hace = -1;
-                try { using (Process p = Process.GetProcessById(pid)) { nom = p.ProcessName; hace = (int)(DateTime.Now - p.StartTime).TotalSeconds; } } catch { }
-                if (nom == "" || DeVos.IsMatch(nom)) return;
+                string nom = ""; int hace = -1; bool tuyo = false;
+                try { using (Process p = Process.GetProcessById(pid)) { nom = p.ProcessName; hace = (int)(DateTime.Now - p.StartTime).TotalSeconds; tuyo = LoAbristeVos(gestos, p.StartTime); } } catch { }
+                if (nom == "" || tuyo || DeVos.IsMatch(nom)) return;
                 StringBuilder tit = new StringBuilder(120);
                 GetWindowText(hwnd, tit, 120);
-                Robo n = new Robo(); n.Desde = DateTime.Now; n.Proc = nom; n.Titulo = tit.ToString().Trim(); n.AbiertoHace = hace; n.SinTocar = sinTocar;
+                // El cartel de error del propio juego: fallo el juego (eso va en la pestaña Errores), nadie le saco el foco
+                if (Regex.IsMatch(nom, "^(csrss|werfault)$", RegexOptions.IgnoreCase) && nomJuego != "" && tit.ToString().IndexOf(nomJuego, StringComparison.OrdinalIgnoreCase) >= 0) return;
+                Robo n = new Robo(); n.Desde = DateTime.Now; n.Ventana = hwnd; n.Proc = nom; n.Titulo = tit.ToString().Trim(); n.AbiertoHace = hace; n.SinTocar = sinTocar;
                 lock (cerrojoFoco) { robo = n; }
             }
             catch { }
@@ -253,11 +315,11 @@ namespace Xuca
             if (Regex.IsMatch(x, "^(steam|steamwebhelper)$")) return T("Steam abrió una ventana (amigos, una oferta o una actualización). En Steam > Configuración > Interfaz apagá que se abra al iniciar y las ofertas.", "Steam opened a window (friends, a sale or an update). In Steam > Settings > Interface, turn off opening at startup and sale popups.");
             if (Regex.IsMatch(x, "^(musnotification|musnotifyicon|mousocoreworker|wuauclt|usoclient)$")) return T("Windows Update te mostró un aviso de reinicio. Poné tus horas de juego en Configuración > Windows Update > Horas activas.", "Windows Update showed a restart notice. Set your gaming hours in Settings > Windows Update > Active hours.");
             if (x == "consent") return T("Un pedido de permiso de administrador (UAC): algún programa quiso instalarse o cambiar algo.", "An administrator permission prompt (UAC): some program wanted to install or change something.");
-            if (x == "werfault") return T("Un aviso de error de Windows: algún programa se colgó o se cerró (mirá la pestaña Errores).", "A Windows error notice: some program hung or crashed (check the Errors tab).");
+            if (x == "werfault" || x == "csrss") return T("Un aviso de error de Windows: algún programa se colgó o se cerró (mirá la pestaña Errores).", "A Windows error notice: some program hung or crashed (check the Errors tab).");
             if (Regex.IsMatch(x, "^(gamebar|gamebarftserver|xboxgamebarwidgets|gamebarpresencewriter)$")) return T("La Xbox Game Bar se abrió (Win+G o un widget). Si no la usás, apagala en Configuración > Juegos.", "The Xbox Game Bar opened (Win+G or a widget). If you do not use it, turn it off in Settings > Gaming.");
             if (Regex.IsMatch(x, "^(riotclientux|riotclientservices|epicgameslauncher|battle\\.net|eadesktop|upc|ubisoftconnect|galaxyclient)$")) return T("Un launcher de juegos abrió una ventana (un aviso o una actualización). Desactivá sus notificaciones o cerralo mientras jugás.", "A game launcher opened a window (a notice or an update). Turn off its notifications or close it while you play.");
             if (Regex.IsMatch(x, "^(nvidia overlay|nvidia app|nvcontainer|radeonsoftware|amdrsserv)$")) return T("El programa de la placa de video (overlay de NVIDIA o AMD) se puso adelante. Revisá sus avisos o apagá el overlay si no lo usás.", "The graphics card software (NVIDIA or AMD overlay) came to the front. Check its notices or turn off the overlay if you do not use it.");
-            if (Regex.IsMatch(x, "^(chrome|msedge|firefox|opera|opera_gx|brave)$")) return T("El navegador abrió una ventana o pestaña solo (una página o una notificación). Cerralo mientras jugás.", "The browser opened a window or tab by itself (a page or a notification). Close it while you play.");
+            if (Regex.IsMatch(x, Navegadores)) return T("El navegador abrió una ventana o pestaña solo (una página o una notificación). Cerralo mientras jugás.", "The browser opened a window or tab by itself (a page or a notification). Close it while you play.");
             if (Regex.IsMatch(x, "^(powershell|pwsh|cmd|conhost|windowsterminal|openconsole)$")) return T("Una consola se puso adelante. Si abriste vos un script o Brío, es normal; si no, buscá qué tarea programada o programa la abre (Programador de tareas).", "A console came to the front. If you opened a script or Brío yourself, that is normal; if not, look for the scheduled task or program that opens it (Task Scheduler).");
             if (Regex.IsMatch(x, "^(widgets|widgetservice|widgetboard)$")) return T("El panel de Widgets se abrió (pasar el mouse por el clima de la barra o Win+W). Si no lo usás, se puede quitar.", "The Widgets panel opened (hovering the weather on the taskbar or Win+W). If you do not use it, it can be removed.");
             if (x == "explorer") return T("El Explorador de Windows abrió una ventana sola (por ejemplo al conectar un USB). Podés apagar la Reproducción automática en Configuración > Bluetooth y dispositivos.", "Windows Explorer opened a window by itself (for example when you plug in a USB). You can turn off AutoPlay in Settings > Bluetooth & devices.");
@@ -284,6 +346,7 @@ namespace Xuca
             lock (cerrojoFoco)
             {
                 roboFin = DateTime.Now; roboQuien = r.Proc;
+                if (dur.TotalSeconds < BreveSeg && Parpadeo(dur.TotalSeconds, IsWindow(r.Ventana) && IsWindowVisible(r.Ventana), Recientes(breves, clave, DateTime.Now, BreveMin))) return;
                 if (roboAvisado.TryGetValue(clave, out t) && (DateTime.Now - t).TotalMinutes < 2) return;
                 roboAvisado[clave] = DateTime.Now;
             }
@@ -504,7 +567,7 @@ namespace Xuca
             if (Regex.IsMatch(x, "^(searchindexer|searchprotocolhost|searchfilterhost)$")) return T("la búsqueda de Windows está indexando archivos.", "Windows search is indexing files.");
             if (x == "system") return T("son drivers (Windows los cuenta como System). Actualizá los drivers de la placa madre, red y video.", "these are drivers (Windows counts them as System). Update your motherboard, network and video drivers.");
             if (Regex.IsMatch(x, "^(steam|steamwebhelper|epicgameslauncher|epicwebhelper|battle\\.net|agent|eadesktop|riotclientservices|ubisoftconnect|upc|galaxyclient)$")) return T("un launcher de juegos está descargando o actualizando. Pausá las descargas mientras jugás.", "a game launcher is downloading or updating. Pause downloads while you play.");
-            if (Regex.IsMatch(x, "^(chrome|msedge|firefox|opera|opera_gx|brave)$")) return T("el navegador (pestañas o videos abiertos). Cerralo o pausá los videos.", "the browser (open tabs or videos). Close it or pause the videos.");
+            if (Regex.IsMatch(x, Navegadores)) return T("el navegador (pestañas o videos abiertos). Cerralo o pausá los videos.", "the browser (open tabs or videos). Close it or pause the videos.");
             if (x == "discord") return T("Discord (si estás transmitiendo o con muchas animaciones).", "Discord (if you are streaming or have lots of animations).");
             if (Regex.IsMatch(x, "^(obs64|obs32|streamlabs|nvcontainer|nvidia share|medal|outplayed)$")) return T("un programa de grabación o clips.", "a recording or clips program.");
             if (Regex.IsMatch(x, "^(onedrive|dropbox|googledrivefs)$")) return T("la nube está sincronizando archivos. Pausala mientras jugás.", "cloud storage is syncing files. Pause it while you play.");
@@ -539,6 +602,7 @@ namespace Xuca
             {
                 // Empezo un juego (o se cambio de juego)
                 CerrarContadores();
+                lock (cerrojoFoco) robo = null;   // lo pendiente era del juego anterior
                 pidJuego = pid; nomJuego = nom; JuegoAhora = nom;
                 ultimas.Clear(); perfMax = 0; avisado.Clear();
                 AbrirContadores();
@@ -548,11 +612,13 @@ namespace Xuca
             if (pidJuego == 0) return;
             if (pid == 0)
             {
-                RevisarFoco();
                 // Si el juego queda atras mas de 60 s (o se cerro), se deja de medir
                 if (fueraDesde == DateTime.MinValue) fueraDesde = DateTime.Now;
                 bool vivo = false;
                 try { using (Process p = Process.GetProcessById(pidJuego)) vivo = !p.HasExited; } catch { }
+                // Al cerrar el juego Windows pone adelante lo que haya atras: eso no es perder el foco
+                if (!vivo || !IsWindow(ventanaJuego)) lock (cerrojoFoco) robo = null;
+                RevisarFoco();
                 if (!vivo || (DateTime.Now - fueraDesde).TotalSeconds > 60)
                 {
                     Log(T("Dejó de jugar: ", "Stopped playing: ") + nomJuego);
@@ -585,16 +651,23 @@ namespace Xuca
             DateTime t;
             if (avisado.TryGetValue(tipo, out t) && (DateTime.Now - t).TotalMinutes < 3) return;
             avisado[tipo] = DateTime.Now;
-            Reporte(tipo, m);
+            if (!Reporte(tipo, m)) avisado[tipo] = DateTime.Now.AddMinutes(-2);   // era el juego solo: se vuelve a mirar en 1 min
         }
 
         string causaLento = "";
 
-        void Reporte(string tipo, Muestra m)
+        // El procesador al 100 % por el juego solo (cargando, compilando shaders o porque es el limite) es normal, igual que la
+        // placa de video al 100 %: se avisa si los programas de fondo suman FondoMinCpu o mas.
+        const double FondoMinCpu = 15;
+        internal static bool HayFondo(IEnumerable<double> usos) { double s = 0; foreach (double u in usos) s += u; return s >= FondoMinCpu; }
+
+        // false = no habia nada que avisar
+        bool Reporte(string tipo, Muestra m)
         {
-            if (!Avisos.Activo("rend_bajon", Nivel.Amarillo)) return;   // Ajustes > Avisos
+            if (!Avisos.Activo("rend_bajon", Nivel.Amarillo)) return true;   // Ajustes > Avisos
             List<Uso> cpu, disco, ram;
             Culpables(out cpu, out disco, out ram);
+            if (tipo == "cpu" && !HayFondo(cpu.ConvertAll(delegate (Uso x) { return x.Valor; }))) return false;
             CultureInfo ci = CultureInfo.InvariantCulture;
             List<string> L = new List<string>();
             L.Add(Semaforo.Marca(Nivel.Amarillo) + T("BAJÓN EN ", "DROP IN ") + nomJuego + ": " + Fecha(DateTime.Now));
@@ -652,17 +725,15 @@ namespace Xuca
                 {
                     if (sb.Length > 0) sb.Append(", ");
                     sb.Append(x.Nombre + " (" + (unidad == " %" ? P(x.Valor) : ((int)Math.Round(x.Valor)).ToString() + unidad) + ")");
-                    string pi = Pista(x.Nombre);
+                    string pi = tipo != "ram" && x.Valor < 10 ? null : Pista(x.Nombre);   // con menos de 10 % (o 10 MB/s) no es el culpable
                     if (pi != null && pistas.Count < 3) pistas.Add(x.Nombre + ": " + pi);
                 }
                 L.Add(T("  Lo que más lo usó, sin contar el juego: ", "  What used it the most, not counting the game: ") + sb.ToString());
             }
-            else if (tipo == "cpu")
-                L.Add(T("  Lo usó casi todo el juego: tu procesador es el límite en este juego.", "  The game used almost all of it: your CPU is the limit in this game."));
             L.Add("");
             L.Add(T("QUÉ PROBAR:", "WHAT TO TRY:"));
             foreach (string pi in pistas) L.Add("  - " + pi);
-            if (tipo == "cpu") L.Add(T("  - Cerrá lo que no uses mientras jugás. Si el culpable es el juego, bajá las opciones que usan procesador (distancia de visión, multitudes, físicas).", "  - Close what you do not use while gaming. If the culprit is the game itself, lower CPU-heavy settings (view distance, crowds, physics)."));
+            if (tipo == "cpu") L.Add(T("  - Cerrá esos programas (o lo que no uses) mientras jugás.", "  - Close those programs (or whatever you do not use) while gaming."));
             if (tipo == "ram") L.Add(T("  - Cerrá el navegador y programas pesados mientras jugás. Si pasa seguido, te conviene más RAM.", "  - Close the browser and heavy programs while gaming. If it happens often, more RAM would help."));
             if (tipo == "disco") L.Add(T("  - Si el juego está en un disco HDD, pasalo a un SSD. Revisá la salud del disco con CrystalDiskInfo.", "  - If the game is on an HDD, move it to an SSD. Check the drive health with CrystalDiskInfo."));
             if (tipo == "lento")
@@ -682,6 +753,7 @@ namespace Xuca
             foreach (string x in L) Log(x);
             Log("");
             Agregar(string.Join("\r\n", L.ToArray()).TrimEnd(), 1);
+            return true;
         }
     }
 }
