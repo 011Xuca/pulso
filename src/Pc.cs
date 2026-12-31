@@ -1114,6 +1114,7 @@ namespace Xuca
         Regla R(string k) { Regla r; if (!reglas.TryGetValue(k, out r)) { r = new Regla(); reglas[k] = r; } return r; }
 
         float cpuRefMhz;            // la velocidad que alcanza el procesador cargado y frio (para saber si se esta frenando)
+        float cpuRefCarga;          // con que carga la alcanzo
         float cpuRefSinTemp;        // lo mismo sin temperatura: la que logra cargado y sin limite del firmware
         float fanCpuMax;
         bool ramConfigAvisada, planAvisado, bateriaAvisada;
@@ -1162,14 +1163,14 @@ namespace Xuca
             {
                 float t = L.CpuTemp.Value;
                 // Velocidad de referencia: la que logra cargado (mas de 40 %) y lejos del limite de temperatura
-                if (L.CpuClockProm.HasValue && L.CpuLoad.HasValue && L.CpuLoad.Value >= 40 && t < tj - 12 && L.CpuClockProm.Value > cpuRefMhz) cpuRefMhz = L.CpuClockProm.Value;
+                if (L.CpuClockProm.HasValue && L.CpuLoad.HasValue && L.CpuLoad.Value >= 40 && t < tj - 12 && L.CpuClockProm.Value > cpuRefMhz) { cpuRefMhz = L.CpuClockProm.Value; cpuRefCarga = L.CpuLoad.Value; }
 
                 Regla r = R("cpu_limite");
                 int c = r.Paso(r.Activa ? t >= tj - 7 : t >= tj - 3, 3, 5);
                 if (r.Activa) r.Pico = M(r.Pico, t);
                 if (c == 1 && r.PuedeAvisar(10))
                 {
-                    bool frena = cpuRefMhz > 0 && L.CpuClockProm.HasValue && L.CpuLoad.HasValue && L.CpuLoad.Value >= 30 && L.CpuClockProm.Value < cpuRefMhz * 0.85f;
+                    bool frena = L.CpuClockProm.HasValue && L.CpuLoad.HasValue && Frena(cpuRefMhz, cpuRefCarga, L.CpuClockProm.Value, L.CpuLoad.Value);
                     List<string> que = new List<string>();
                     que.Add(T("El procesador llegó a " + Gc(t) + " y su límite (TjMax) es " + tj + " °C: a esa temperatura se frena solo para no dañarse.",
                               "The CPU reached " + Gc(t) + " and its limit (TjMax) is " + tj + " °C: at that temperature it throttles itself to avoid damage."));
@@ -1635,10 +1636,12 @@ namespace Xuca
                 }
                 else
                 {
-                    Dictionary<int, KeyValuePair<string, TimeSpan>> antes = new Dictionary<int, KeyValuePair<string, TimeSpan>>();
+                    // Cada proceso con su propio reloj: con la CPU al tope la espera y el recorrido tardan mas de 1 s (daba 104 %)
+                    Dictionary<int, KeyValuePair<string, double[]>> antes = new Dictionary<int, KeyValuePair<string, double[]>>();
+                    Stopwatch reloj = Stopwatch.StartNew();
                     foreach (Process p in Process.GetProcesses())
                     {
-                        try { if (p.Id > 4 && p.Id != yo) antes[p.Id] = new KeyValuePair<string, TimeSpan>(p.ProcessName, p.TotalProcessorTime); } catch { }
+                        try { if (p.Id > 4 && p.Id != yo) antes[p.Id] = new KeyValuePair<string, double[]>(p.ProcessName, new double[] { p.TotalProcessorTime.TotalMilliseconds, reloj.Elapsed.TotalMilliseconds }); } catch { }
                         finally { p.Dispose(); }
                     }
                     Thread.Sleep(1000);
@@ -1646,9 +1649,9 @@ namespace Xuca
                     {
                         try
                         {
-                            KeyValuePair<string, TimeSpan> a;
+                            KeyValuePair<string, double[]> a;
                             if (antes.TryGetValue(p.Id, out a) && a.Key == p.ProcessName)
-                                Sumar(uso, a.Key, (p.TotalProcessorTime - a.Value).TotalMilliseconds / 10.0 / Environment.ProcessorCount);
+                                Sumar(uso, a.Key, PctCpu(p.TotalProcessorTime.TotalMilliseconds - a.Value[0], reloj.Elapsed.TotalMilliseconds - a.Value[1], Environment.ProcessorCount));
                         }
                         catch { }
                         finally { p.Dispose(); }
@@ -1664,10 +1667,17 @@ namespace Xuca
                 if (r.Count >= n) break;
                 if (x.Key == "Idle" || x.Key == "System" || x.Key == "Memory Compression" || x.Key == "Registry") continue;
                 if (ram) { if (x.Value < 150) break; r.Add(x.Key + " (" + (x.Value >= 1024 ? (x.Value / 1024).ToString("0.0", CultureInfo.InvariantCulture) + " GB" : ((int)x.Value) + " MB") + ")"); }
-                else { if (x.Value < 3) break; r.Add(x.Key + " (" + (int)Math.Round(x.Value) + " %)"); }
+                else { if (x.Value < 3) break; r.Add(x.Key + " (" + (int)Math.Round(Math.Min(100, x.Value)) + " %)"); }   // Windows cuenta de a ~15 ms: puede pasarse por un pelo
             }
             return string.Join(", ", r.ToArray());
         }
+
+        // % del procesador entero
+        static double PctCpu(double cpuMs, double relojMs, int nucleos) { return relojMs <= 0 ? 0 : cpuMs / relojMs / nucleos * 100; }
+
+        // La velocidad efectiva descuenta el tiempo dormido: baja sola con menos carga. Solo prueba que se frena si la carga
+        // es igual o mayor que cuando se tomo la referencia.
+        static bool Frena(float refMhz, float refCarga, float mhz, float carga) { return refMhz > 0 && carga >= 30 && carga >= refCarga - 5 && mhz < refMhz * 0.85f; }
 
         static void Sumar(Dictionary<string, double> d, string k, double v)
         {

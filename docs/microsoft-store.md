@@ -64,7 +64,7 @@ Importante: esta versión no pide permisos de administrador. Por eso no mide los
 
 **Palabras de búsqueda (máx. 7, 30 caracteres cada una):** monitor de pc, overlay para juegos, prueba de velocidad, ping, latencia, errores de windows, hardware
 
-**Novedades de esta versión (1.0.10):** Menos avisos falsos mientras jugás, botón Guías, más espacio entre los botones y arreglado el error al tocar Abrir registro en las PC sin el Bloc de notas.
+**Novedades de esta versión (1.0.11):** Arreglado un aviso falso cuando el juego se cuelga y el uso de cada programa en los avisos de temperatura, que podía pasar del 100 %.
 
 ## Ficha en inglés (English)
 
@@ -104,7 +104,7 @@ Important: this version never asks for administrator rights. Because of that it 
 
 **Search terms (max 7, 30 characters each):** game overlay, speed test, hardware monitor, bluescreen, game performance, ping test, pc health
 
-**What's new in this version (1.0.10):** Fewer false alerts while you play, a Guides button, more space between the buttons, and a fix for the error when clicking Open log on PCs without Notepad.
+**What's new in this version (1.0.11):** Fixed a false alert when the game hangs, and the usage per program in temperature alerts, which could go over 100 %.
 
 ## Notes for certification (en inglés, máx. 2000 caracteres; pegar tal cual)
 ```

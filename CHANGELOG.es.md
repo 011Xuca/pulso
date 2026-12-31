@@ -2,6 +2,13 @@
 
 Todo lo que cambió en cada versión de **Pulso**. La más nueva va arriba.
 
+## v1.0.11
+
+### Arreglos
+- **Uso por programa** en los avisos de temperatura del procesador: con el procesador al tope podía dar de más (por ejemplo, 104 %). Ahora usa el tiempo que de verdad duró la medición.
+- **Procesador al límite de temperatura**: ya no dice que se está frenando cuando la velocidad es más baja solo porque hay menos carga.
+- **El juego perdió el foco**: si el juego se cuelga ("No responde"), ya no le echa la culpa a dwm.exe.
+
 ## v1.0.10
 
 ### Nuevo

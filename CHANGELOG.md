@@ -2,6 +2,13 @@
 
 Everything that changed in each version of **Pulso**. The newest is on top. (Spanish version: [CHANGELOG.es.md](CHANGELOG.es.md).)
 
+## v1.0.11
+
+### Fixes
+- **Usage per program** in the CPU temperature alerts: with the CPU maxed out it could read too high (104 %, for example). It now uses the time the measurement really took.
+- **CPU at its temperature limit**: it no longer says the CPU is throttling when the speed is lower just because there is less load.
+- **The game lost focus**: if the game hangs ("Not Responding"), it no longer blames dwm.exe.
+
 ## v1.0.10
 
 ### New

@@ -274,6 +274,7 @@ namespace Xuca
                     return;
                 }
                 if (antes != juego) return;
+                if (cls.ToString() == "Ghost") return;   // "(No responde)": Windows tapa el juego colgado con una ventana de dwm; nadie le saco el foco
                 MirarTeclas();   // el clic que lo cambio puede ser posterior a la ultima vuelta del reloj
                 lock (cerrojoFoco) { if (robo != null) return; }
                 // Lo hiciste vos: Alt, Windows, Ctrl o un clic en el momento del cambio, o una ventana del sistema que abris vos
