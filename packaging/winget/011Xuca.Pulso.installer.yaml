@@ -1,4 +1,4 @@
-# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.6.0.schema.json
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.28.0.schema.json
 PackageIdentifier: 011Xuca.Pulso
 PackageVersion: __VERSION__
 InstallerType: portable
@@ -12,4 +12,4 @@ Installers:
   InstallerUrl: https://github.com/011Xuca/pulso/releases/download/v__VERSION__/Pulso.exe
   InstallerSha256: __SHA256__
 ManifestType: installer
-ManifestVersion: 1.6.0
+ManifestVersion: 1.28.0

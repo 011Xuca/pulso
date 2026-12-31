@@ -46,6 +46,8 @@ Free app for **Windows 10 and 11** that does **all-round monitoring of your PC**
 <!-- DEMO GIF: record it, save it as docs/demo.gif and delete the two comment markers on the next line -->
 <!-- ![Demo](docs/demo.gif) -->
 
+<p align="center"><img src="docs/captura-en.webp" width="800" alt="Pulso: GPU tab"></p>
+
 ## Download
 
 **[Download Pulso.exe](https://github.com/011Xuca/pulso/releases/latest/download/Pulso.exe)**
@@ -149,6 +151,8 @@ Hardware temperatures and sensors use [LibreHardwareMonitorLib](https://github.c
 [Cambios de cada versión](CHANGELOG.es.md)
 
 App gratis para **Windows 10 y 11** que hace el **monitoreo integral de tu PC** desde la bandeja (al lado del reloj): **red y latencia**, **USB**, **rendimiento en juegos**, **errores de Windows** y el **estado del procesador, la placa de video, la memoria y los discos**. Cuando se corta internet, sube el ping, se desconecta algo, bajan los FPS, la pantalla se pone negra, hay un pantallazo azul o el hardware se calienta de más, te dice **qué fue y qué probar**. Además trae un **overlay de rendimiento** encima del juego y un **grabador de sesión** que mide unos minutos de uso real y te arma un reporte con el cuello de botella y qué conviene hacer. En Windows 7 SP1 y 8.1 anda recortada (ver [más abajo](#windows-7-8-y-81)).
+
+<p align="center"><img src="docs/captura-es.webp" width="800" alt="Pulso: pestaña GPU"></p>
 
 ### Descargar
 

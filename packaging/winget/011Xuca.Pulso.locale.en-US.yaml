@@ -1,4 +1,4 @@
-# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.6.0.schema.json
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.28.0.schema.json
 PackageIdentifier: 011Xuca.Pulso
 PackageVersion: __VERSION__
 PackageLocale: en-US
@@ -6,7 +6,8 @@ Publisher: 011Xuca
 PublisherUrl: https://github.com/011Xuca
 PackageName: Pulso
 PackageUrl: https://github.com/011Xuca/pulso
-License: Freeware
+License: MIT
+LicenseUrl: https://github.com/011Xuca/pulso/blob/main/LICENSE
 ShortDescription: 'Full PC monitoring from the tray: network latency, USB, in-game performance, Windows errors, hardware sensors and session recording.'
 Description: |-
   Pulso watches the PC from the system tray and explains what happened and what to try: internet drops and lag (live ping and jitter),
@@ -27,4 +28,4 @@ Tags:
 - benchmark
 ReleaseNotesUrl: https://github.com/011Xuca/pulso/blob/main/CHANGELOG.md
 ManifestType: defaultLocale
-ManifestVersion: 1.6.0
+ManifestVersion: 1.28.0

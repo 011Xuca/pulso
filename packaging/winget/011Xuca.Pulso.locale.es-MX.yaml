@@ -1,10 +1,11 @@
-# yaml-language-server: $schema=https://aka.ms/winget-manifest.locale.1.6.0.schema.json
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.locale.1.28.0.schema.json
 PackageIdentifier: 011Xuca.Pulso
 PackageVersion: __VERSION__
 PackageLocale: es-MX
 Publisher: 011Xuca
 PackageName: Pulso
-License: Freeware
+License: MIT
+LicenseUrl: https://github.com/011Xuca/pulso/blob/main/LICENSE
 ShortDescription: 'Monitoreo integral de la PC desde la bandeja: latencia de red, USB, rendimiento en juegos, errores de Windows, sensores del hardware y grabación de sesiones.'
 Description: |-
   Pulso vigila la PC desde la bandeja y explica qué pasó y qué probar: cortes de internet y lag (ping y jitter en vivo),
@@ -22,4 +23,4 @@ Tags:
 - red
 - latencia
 ManifestType: locale
-ManifestVersion: 1.6.0
+ManifestVersion: 1.28.0
