@@ -84,7 +84,9 @@ jobs:
         if: env.TIENE_WINGET == 'true'
         run: |
           Invoke-WebRequest https://aka.ms/wingetcreate/latest -OutFile wingetcreate.exe
-          .\wingetcreate.exe update 011Xuca.Pulso --version $env:VERSION --urls "https://github.com/011Xuca/pulso/releases/download/$env:TAG/Pulso.exe" --token "${{ secrets.WINGET_TOKEN }}" --submit
+          # "update" toma a Pulso.exe por un instalador x86 y no lo empareja con el portable x64: van los manifiestos ya armados.
+          # Ojo: no repetir este workflow con una version que ya esta en winget, porque recompila el .exe y cambia la huella.
+          .\wingetcreate.exe submit --prtitle "New version: 011Xuca.Pulso version $env:VERSION" --token "${{ secrets.WINGET_TOKEN }}" winget
 
       - uses: microsoft/setup-msstore-cli@v1
         if: env.TIENE_STORE == 'true'
